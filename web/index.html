@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Archery Combat Strategy Game — AI Enhanced</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Ornate Title Banner -->
+    <div class="title-ribbon">
+      <div class="ribbon-line"></div>
+      <h1 class="ribbon-title">ARCHERY COMBAT STRATEGY GAME — AI ENHANCED</h1>
+      <div class="ribbon-line"></div>
+    </div>
+
+    <!-- Main Navigation & Battle Log Strip -->
+    <header class="top-bar">
+      <div class="log-scroll-box">
+        <div class="log-title">BATTLE LOG <span id="round-indicator">ROUND 1/5</span></div>
+        <div class="log-entry" id="battle-log-line">Select 3 arrows from your quiver and commit to battle!</div>
+      </div>
+
+      <nav class="nav-tabs">
+        <button class="tab-btn" data-tab="profile">PROFILE &amp; STATS</button>
+        <button class="tab-btn active" data-tab="arena">BATTLE ARENA</button>
+        <button class="tab-btn" data-tab="codex">RULES &amp; POWERS</button>
+      </nav>
+
+      <div class="top-controls">
+        <div class="diff-group">
+          <button class="diff-btn" data-diff="easy">Easy: Veer</button>
+          <button class="diff-btn active" data-diff="medium">Medium: Arjun</button>
+          <button class="diff-btn" data-diff="hard">Hard: Karna</button>
+        </div>
+        <button class="ctrl-btn" id="bgm-toggle" title="Toggle Mysterious BGM">BGM: OFF</button>
+        <button class="ctrl-btn danger" id="reset-btn">RESET</button>
+      </div>
+    </header>
+
+    <!-- TAB 1: BATTLE ARENA -->
+    <main id="tab-arena" class="tab-view active">
+      <section class="arena-frame">
+        <div class="arena-medallion-top">BATTLE ARENA</div>
+        <div class="arena-stage">
+          <canvas id="fx-canvas"></canvas>
+
+          <div class="champion left">
+            <div class="archer-figure player-archer" id="player-archer">
+              <svg viewBox="0 0 130 150" class="archer-svg">
+                <defs>
+                  <radialGradient id="pAura" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stop-color="#489ef0" stop-opacity="0.55"/>
+                    <stop offset="100%" stop-color="#489ef0" stop-opacity="0"/>
+                  </radialGradient>
+                </defs>
+                <ellipse cx="62" cy="136" rx="44" ry="10" fill="url(#pAura)"/>
+                <path d="M40 56 L78 56 L88 132 L30 132 Z" fill="#183258" stroke="#7bc0ff" stroke-width="1.8"/>
+                <path d="M44 62 L74 62 L70 96 L48 96 Z" fill="#2a4a7a" stroke="#ffd166" stroke-width="1.2"/>
+                <circle cx="59" cy="34" r="14" fill="#d8e4f8" stroke="#7bc0ff" stroke-width="2"/>
+                <path d="M41 34 Q59 10 77 34 L73 42 Q59 24 45 42 Z" fill="#1e3c68" stroke="#ffd166" stroke-width="1.4"/>
+                <path d="M88 32 Q114 74 88 116" fill="none" stroke="#ffd166" stroke-width="4" stroke-linecap="round"/>
+                <line x1="88" y1="32" x2="72" y2="74" stroke="#e0f2fe" stroke-width="1.5"/>
+                <line x1="72" y1="74" x2="88" y2="116" stroke="#e0f2fe" stroke-width="1.5"/>
+                <line x1="72" y1="74" x2="114" y2="74" stroke="#7dd3fc" stroke-width="2.5"/>
+              </svg>
+            </div>
+          </div>
+
+          <div class="arena-center" id="arena-center">
+            <div class="arena-banner" id="arena-banner">Select 3 arrows and commit to battle!</div>
+            <div class="quiver-slots" id="quiver-slots">
+              <div class="slot-box">Slot 1</div>
+              <div class="slot-box">Slot 2</div>
+              <div class="slot-box">Slot 3</div>
+            </div>
+            <div class="round-breakdown hidden" id="round-breakdown"></div>
+          </div>
+
+          <div class="champion right">
+            <div class="archer-figure ai-archer" id="ai-archer">
+              <svg viewBox="0 0 130 150" class="archer-svg">
+                <defs>
+                  <radialGradient id="aAura" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stop-color="#f55662" stop-opacity="0.55"/>
+                    <stop offset="100%" stop-color="#f55662" stop-opacity="0"/>
+                  </radialGradient>
+                </defs>
+                <ellipse cx="68" cy="136" rx="44" ry="10" fill="url(#aAura)"/>
+                <path d="M52 56 L90 56 L98 132 L40 132 Z" fill="#5c1b26" stroke="#ff828e" stroke-width="1.8"/>
+                <path d="M56 62 L86 62 L82 96 L60 96 Z" fill="#7a2634" stroke="#ffd166" stroke-width="1.2"/>
+                <circle cx="71" cy="34" r="14" fill="#f4d8dd" stroke="#ff828e" stroke-width="2"/>
+                <path d="M53 34 Q71 10 89 34 L85 42 Q71 24 57 42 Z" fill="#5c1b26" stroke="#ffd166" stroke-width="1.4"/>
+                <path d="M42 32 Q16 74 42 116" fill="none" stroke="#ffd166" stroke-width="4" stroke-linecap="round"/>
+                <line x1="42" y1="32" x2="58" y2="74" stroke="#fee2e2" stroke-width="1.5"/>
+                <line x1="58" y1="74" x2="42" y2="116" stroke="#fee2e2" stroke-width="1.5"/>
+                <line x1="58" y1="74" x2="16" y2="74" stroke="#ff8f99" stroke-width="2.5"/>
+              </svg>
+            </div>
+          </div>
+        </div>
+        <button class="commit-medallion" id="commit-btn" disabled>COMMIT ROUND</button>
+      </section>
+
+      <section class="decks-row">
+        <div class="deck-panel ornate-panel">
+          <div class="deck-header">
+            <div class="deck-title-group">
+              <span class="crest-badge">🛡️</span>
+              <div>
+                <div class="deck-title">PLAYER</div>
+                <div class="panel-meta" id="player-deck-meta">Select 3 arrows (0/3)</div>
+              </div>
+            </div>
+            <div class="hp-wrap">
+              <span class="hp-text" id="player-hp-text">Player HP: 200/200</span>
+              <div class="hp-bar"><div class="hp-fill player" id="player-hp-fill" style="width:100%"></div></div>
+            </div>
+          </div>
+          <div class="card-grid" id="player-deck-grid"></div>
+        </div>
+
+        <div class="deck-panel ornate-panel">
+          <div class="deck-header">
+            <div class="deck-title-group">
+              <span class="crest-badge ai">⚔️</span>
+              <div>
+                <div class="deck-title" id="ai-panel-title">COMMANDER ARJUN</div>
+                <div class="panel-meta" id="ai-deck-meta">MEDIUM AI (15 arrows)</div>
+              </div>
+            </div>
+            <div class="hp-wrap">
+              <span class="hp-text" id="ai-hp-text">AI HP: 200/200</span>
+              <div class="hp-bar"><div class="hp-fill ai" id="ai-hp-fill" style="width:100%"></div></div>
+            </div>
+          </div>
+          <div class="card-grid" id="ai-deck-grid"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- TAB 2: PROFILE & STATS -->
+    <main id="tab-profile" class="tab-view">
+      <div class="profile-layout">
+        <section class="hero-card ornate-panel">
+          <div class="medallion-head">HERO SHOWCASE</div>
+          <div class="hero-portrait-frame">
+            <img src="/static/assets/hero_portrait.jpg" alt="Grandmaster Archer" class="hero-portrait-img" />
+          </div>
+          <div class="hero-info-block">
+            <h2 class="hero-rank" id="hero-rank">INITIATE ARCHER</h2>
+            <div class="hero-lvl-line" id="hero-level-badge">LVL 1</div>
+            <div class="xp-bar"><div class="xp-fill" id="xp-fill" style="width:0%"></div></div>
+            <span class="xp-text" id="xp-text">XP: 0 / 500</span>
+          </div>
+          <div class="equipped-title">EQUIPPED FAVORITE ARROWS</div>
+          <div class="equipped-row" id="equipped-row"></div>
+          <div class="bot-records" id="bot-records"></div>
+        </section>
+
+        <section class="stats-column">
+          <div class="ornate-panel stats-wrap">
+            <div class="medallion-head">STATS &amp; PROGRESSION</div>
+            <div class="stats-top-grid">
+              <div class="stat-box gauge-box">
+                <svg viewBox="0 0 100 100" class="win-gauge">
+                  <circle cx="50" cy="50" r="40" class="gauge-bg"/>
+                  <circle cx="50" cy="50" r="40" class="gauge-fg" id="win-gauge-circle" stroke-dasharray="251.2" stroke-dashoffset="251.2"/>
+                  <text x="50" y="54" text-anchor="middle" class="gauge-val" id="win-rate-text">0%</text>
+                </svg>
+                <div class="stat-label" id="wld-text">WINS: 0 / LOSSES: 0</div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-label">MATCHES PLAYED</div>
+                <div class="stat-value" id="stat-matches">0</div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-label">HIGHEST ROUND DMG</div>
+                <div class="stat-value gold" id="stat-best-pwr">0.0</div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-label">FAVORITE ELEMENT</div>
+                <div class="stat-value" id="stat-fav-elem">—</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="parchment-box">
+            <div class="parchment-head">MATCH HISTORY</div>
+            <div class="history-list" id="history-list"></div>
+          </div>
+
+          <div class="ornate-panel achievements-box">
+            <div class="medallion-head">ACHIEVEMENTS</div>
+            <div class="ach-grid" id="ach-grid"></div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- TAB 3: RULES & POWERS -->
+    <main id="tab-codex" class="tab-view">
+      <!-- Simple Animated Combat & Synergy Guide -->
+      <section class="rules-hero ornate-panel">
+        <div class="medallion-head">HOW COMBAT WORKS — SIMPLE GUIDE</div>
+
+        <div class="rules-steps">
+          <div class="rule-step">
+            <span class="step-num">1</span>
+            <div>
+              <strong>Pick 3 Arrows Each Round</strong>
+              <p>Start with 15 arrows (15 → 12 → 9 → 6 → 3). Stronger combos win!</p>
+            </div>
+          </div>
+          <div class="rule-step">
+            <span class="step-num">2</span>
+            <div>
+              <strong>Power Formula</strong>
+              <p class="formula-pill">Power = Base DMG × Synergy × Matchup × Trait</p>
+            </div>
+          </div>
+          <div class="rule-step">
+            <span class="step-num">3</span>
+            <div>
+              <strong>Deal Damage</strong>
+              <p>Stronger volley deals (Winner − Loser) HP damage to the weaker side.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="tiers-title">THE 4 ELEMENTAL REALMS — BUILD YOUR OWN STRATEGY</div>
+        <div class="realms-grid" id="realms-grid"></div>
+
+        <div class="laws-strip">
+          <div class="law-pill good"><strong>✦ Harmony (1.85×):</strong> Unite 3 elements from one Realm</div>
+          <div class="law-pill gold"><strong>✦ Pure Focus (1.75×):</strong> Stack 3 of the exact same element</div>
+          <div class="law-pill bad"><strong>⚡ Natural Clash (0.65×):</strong> Never mix natural opposites (Flame↔Tide/Frost, Stone↔Sky, Light↔Abyss)</div>
+        </div>
+      </section>
+
+      <div class="codex-layout">
+        <section class="codex-list-panel ornate-panel">
+          <div class="medallion-head">ALL ARROWS &amp; POWERS (<span id="codex-count">36</span>)</div>
+          <div class="codex-filters" id="codex-filters"></div>
+          <div class="codex-list" id="codex-list"></div>
+        </section>
+
+        <section class="codex-showcase ornate-panel">
+          <div class="rune-stage">
+            <div class="rune-ring outer"></div>
+            <div class="rune-ring inner"></div>
+            <div class="showcase-arrow" id="showcase-arrow"></div>
+          </div>
+          <h2 class="showcase-title" id="showcase-title">FIRE ARROW</h2>
+          <p class="showcase-sub" id="showcase-sub">TIER II • FIRE ELEMENT</p>
+        </section>
+
+        <section class="codex-parchment">
+          <div class="parchment-head">MYSTIC POWER &amp; HIDDEN EFFECT</div>
+          <div class="codex-stat-pills" id="codex-stat-pills"></div>
+          <div class="codex-details" id="codex-details"></div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- Game Over Modal -->
+  <div class="modal-backdrop hidden" id="gameover-modal">
+    <div class="modal-card ornate-panel">
+      <h2 id="modal-title">VICTORY!</h2>
+      <p id="modal-score">You: 200 HP vs Commander Arjun: 0 HP</p>
+      <button class="commit-medallion" id="play-again-btn">PLAY AGAIN</button>
+    </div>
+  </div>
+
+  <audio id="bgm-audio" src="/assets/mysterious_bgm.wav" loop preload="auto"></audio>
+  <script src="/static/app.js"></script>
+</body>
+</html>

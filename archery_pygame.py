@@ -1,348 +1,455 @@
-
-import pygame, sys, random, csv, os, time, math
-from battle_engine import WEAPON_NAMES, WEAPON_MAP, resolve_round
-from ai_agent import AIAgent
+import pygame
+import sys
+import random
+import csv
+import json
+import os
+import time
+import math
+from datetime import datetime
+from battle_engine import WEAPON_NAMES, WEAPON_MAP, WEAPONS, EFFECTIVENESS, SYNERGY_CHAINS, OPPOSITE_PAIRS, ELEMENT_POOL, ELEMENT_PASSIVES, ELEMENT_POWER_CARDS, resolve_round
+from ai_agent import AIAgent, BOT_PROFILES
+from audio_gen import ensure_mysterious_bgm
 
 pygame.init()
+BGM_ENABLED = False
+try:
+    pygame.mixer.init()
+    bgm_file = ensure_mysterious_bgm()
+    pygame.mixer.music.load(bgm_file)
+    pygame.mixer.music.set_volume(0.35)
+    pygame.mixer.music.play(-1)
+    BGM_ENABLED = True
+except Exception as e:
+    print("[AUDIO] BGM init skipped:", e)
 WIDTH, HEIGHT = 1400, 768
 WIN = pygame.display.set_mode((WIDTH, HEIGHT))
-pygame.display.set_caption("Archery Combat Strategy Game - AI Enhanced")
+pygame.display.set_caption("Archery Combat Strategy — Tactical ML Arena")
 
-# Optimized fonts for better screen fit
-TITLE_FONT = pygame.font.SysFont("Arial", 24, bold=True)
-HEAD_FONT = pygame.font.SysFont("Arial", 20, bold=True)
-FONT = pygame.font.SysFont("Arial", 16)
-SMALL = pygame.font.SysFont("Arial", 12)
-BIG = pygame.font.SysFont("Arial", 20, bold=True)
-HUGE = pygame.font.SysFont("Arial", 36, bold=True)
+# Typography
+TITLE_FONT = pygame.font.SysFont("Segoe UI", 22, bold=True)
+HEAD_FONT = pygame.font.SysFont("Segoe UI", 18, bold=True)
+SUB_FONT = pygame.font.SysFont("Segoe UI", 14, bold=True)
+FONT = pygame.font.SysFont("Segoe UI", 14)
+SMALL = pygame.font.SysFont("Segoe UI", 12)
+TINY = pygame.font.SysFont("Segoe UI", 11, bold=True)
+BIG = pygame.font.SysFont("Segoe UI", 20, bold=True)
+HUGE = pygame.font.SysFont("Segoe UI", 40, bold=True)
 
 CLOCK = pygame.time.Clock()
 FPS = 60
 
-# Enhanced color scheme
-BG = (8, 12, 18)
-PANEL = (20, 24, 32)
-ACCENT = (64, 144, 212)
-WHITE = (245, 245, 245)
-GREEN = (76, 175, 80)
-RED = (244, 67, 54)
-YELLOW = (255, 193, 7)
-HIGHLIGHT = (255, 152, 0)
-GRAY = (120, 120, 130)
-LOG_BG = (15, 19, 26)
-DARK_BG = (5, 8, 12)
+# Palette
+BG_TOP = (10, 14, 24)
+BG_BOT = (18, 22, 36)
+PANEL_BG = (20, 26, 40)
+PANEL_BORDER = (48, 62, 92)
+ARENA_BG = (12, 16, 28)
+ACCENT = (72, 158, 240)
+GOLD = (255, 204, 77)
+WHITE = (244, 247, 252)
+MUTED = (148, 160, 184)
+GREEN = (72, 207, 130)
+RED = (245, 86, 98)
+YELLOW = (255, 200, 65)
+HIGHLIGHT = (255, 168, 52)
 
-# Elemental color accents for UI badges and effects
 ELEMENT_COLORS = {
-    "Fire": (235, 87, 87),
-    "Ice": (142, 209, 252),
-    "Water": (80, 170, 240),
-    "Electric": (255, 220, 92),
-    "Air": (180, 220, 255),
-    "Earth": (169, 132, 88),
-    "Toxin": (140, 210, 90),
-    "Dark": (150, 100, 180),
-    "Light": (255, 245, 170),
-    "Chaos": (255, 120, 200),
-    "Spirit": (170, 255, 210),
-    "Metal": (180, 200, 210),
+    "Fire": (245, 95, 75),
+    "Ice": (130, 215, 255),
+    "Water": (65, 165, 250),
+    "Electric": (255, 224, 80),
+    "Air": (175, 230, 245),
+    "Earth": (182, 140, 88),
+    "Toxin": (135, 220, 90),
+    "Dark": (165, 105, 215),
+    "Light": (255, 245, 165),
+    "Chaos": (255, 95, 195),
+    "Spirit": (125, 250, 205),
+    "Metal": (185, 202, 220),
 }
+
+DIFF_COLORS = {
+    "easy": GREEN,
+    "medium": ACCENT,
+    "hard": RED,
+}
+
 
 def get_element_color(elem):
     return ELEMENT_COLORS.get(elem, ACCENT)
 
-# Fixed layout - proper proportions
-LEFT_W = 690  # Reasonable player panel width
-RIGHT_W = 690  # Compact AI panel
-CENTER_W =WIDTH-40  # Fixed center width for battle area
-LEFT_X = 20
-CENTER_X =20
-RIGHT_X = LEFT_X + LEFT_W  +15 # 20 + 690 = 710, no gap
 
-# Panel heights - balanced layout
-PANEL_H = 320  # Reasonable panel height
-BATTLE_AREA_H = 300  # Compact battle area
-LOG_H =80
+# Layout rects
+TOP_BAR = pygame.Rect(20, 12, WIDTH - 40, 48)
+ARENA_RECT = pygame.Rect(20, TOP_BAR.bottom + 10, WIDTH - 40, 288)
+PLAYER_PANEL = pygame.Rect(20, ARENA_RECT.bottom + 12, 670, 396)
+AI_PANEL = pygame.Rect(710, ARENA_RECT.bottom + 12, 670, 396)
 
-# Main panels
+RESET_BTN = pygame.Rect(TOP_BAR.right - 92, TOP_BAR.y + 8, 82, 32)
+BGM_BTN = pygame.Rect(TOP_BAR.right - 178, TOP_BAR.y + 8, 78, 32)
+COMMIT_BTN = pygame.Rect(ARENA_RECT.centerx - 105, ARENA_RECT.bottom - 50, 210, 40)
+PLAY_AGAIN_BTN = pygame.Rect(WIDTH // 2 - 105, HEIGHT // 2 + 63, 210, 44)
 
-LOG_PANEL = pygame.Rect(LEFT_X, 20, WIDTH - 40, LOG_H)
-BATTLE_PANEL = pygame.Rect(CENTER_X, LOG_PANEL.bottom + 10, CENTER_W, BATTLE_AREA_H)  # Full upper width
-PLAYER_PANEL = pygame.Rect(LEFT_X, BATTLE_PANEL.bottom + 10, LEFT_W, PANEL_H)  # Lower left
-AI_PANEL = pygame.Rect(RIGHT_X, BATTLE_PANEL.bottom + 10, RIGHT_W, PANEL_H)  # Lower right
+DIFF_ORDER = ["easy", "medium", "hard"]
+DIFF_BTNS = {
+    "easy": pygame.Rect(TOP_BAR.right - 625, TOP_BAR.y + 8, 134, 32),
+    "medium": pygame.Rect(TOP_BAR.right - 483, TOP_BAR.y + 8, 148, 32),
+    "hard": pygame.Rect(TOP_BAR.right - 327, TOP_BAR.y + 8, 140, 32),
+}
+
+TAB_ORDER = ["arena", "armory", "profile"]
+TAB_BTNS = {
+    "arena": pygame.Rect(TOP_BAR.x + 240, TOP_BAR.y + 8, 92, 32),
+    "armory": pygame.Rect(TOP_BAR.x + 340, TOP_BAR.y + 8, 98, 32),
+    "profile": pygame.Rect(TOP_BAR.x + 446, TOP_BAR.y + 8, 98, 32),
+}
+
+PROFILE_PATH = "player_profile.json"
+
+# Card Grid (5 columns x 3 rows)
+CARD_W, CARD_H = 120, 92
+GAP_X, GAP_Y = 10, 12
+MAX_ROUNDS = 5
+ARROWS_PER_PAGE = 15
 
 
-RESET_BTN = pygame.Rect(RIGHT_X + RIGHT_W - 120, LOG_PANEL.y + 20, 100, 40)
-NEXT_BTN = pygame.Rect(WIDTH // 2 - 100, PLAYER_PANEL.bottom - 10, 200, 50)  # Change +10 to -10 to move up
+def build_backdrop():
+    """Pre-render atmospheric twilight gradient + subtle tactical grid."""
+    surf = pygame.Surface((WIDTH, HEIGHT))
+    for y in range(HEIGHT):
+        t = y / HEIGHT
+        r = int(BG_TOP[0] * (1 - t) + BG_BOT[0] * t)
+        g = int(BG_TOP[1] * (1 - t) + BG_BOT[1] * t)
+        b = int(BG_TOP[2] * (1 - t) + BG_BOT[2] * t)
+        pygame.draw.line(surf, (r, g, b), (0, y), (WIDTH, y))
+    # Subtle arena horizon lines
+    for x in range(0, WIDTH, 48):
+        pygame.draw.line(surf, (24, 30, 46), (x, 0), (x, HEIGHT), 1)
+    for y in range(0, HEIGHT, 48):
+        pygame.draw.line(surf, (24, 30, 46), (0, y), (WIDTH, y), 1)
+    return surf
 
 
+BACKDROP = build_backdrop()
 
 
-# Inventory layout - show all 15 arrows in 5x3 grid with larger boxes
-INV_START_X = PLAYER_PANEL.x + 20
-INV_START_Y = PLAYER_PANEL.y + 60
-INV_W, INV_H = 120,70  # Larger cards for better text display
-GAP_X, GAP_Y = 15,15  # More spacing between cards
+def draw_element_icon(surface, elem, cx, cy, size=10):
+    """Draw a crisp procedural emblem for each of the 12 elements."""
+    col = get_element_color(elem)
+    dark = (max(0, col[0] - 60), max(0, col[1] - 60), max(0, col[2] - 60))
+    if elem == "Fire":
+        pts = [(cx, cy - size), (cx + size * 0.7, cy + size * 0.2), (cx, cy + size), (cx - size * 0.7, cy + size * 0.2)]
+        pygame.draw.polygon(surface, col, pts)
+        pygame.draw.circle(surface, GOLD, (cx, cy + 2), max(2, size // 3))
+    elif elem == "Ice":
+        for ang in (0, 60, 120):
+            rad = math.radians(ang)
+            dx, dy = math.cos(rad) * size, math.sin(rad) * size
+            pygame.draw.line(surface, col, (cx - dx, cy - dy), (cx + dx, cy + dy), 2)
+    elif elem == "Water":
+        pts = [(cx, cy - size), (cx + size * 0.75, cy + size * 0.35), (cx, cy + size), (cx - size * 0.75, cy + size * 0.35)]
+        pygame.draw.polygon(surface, col, pts)
+    elif elem == "Electric":
+        pts = [(cx + 2, cy - size), (cx - 4, cy), (cx + 1, cy), (cx - 2, cy + size), (cx + 5, cy - 1), (cx, cy - 1)]
+        pygame.draw.polygon(surface, col, pts)
+    elif elem == "Air":
+        pygame.draw.arc(surface, col, (cx - size, cy - size // 2, size * 2, size), 0, math.pi, 2)
+        pygame.draw.arc(surface, col, (cx - size + 2, cy, size * 2 - 4, size), 0, math.pi, 2)
+    elif elem == "Earth":
+        pts = [(cx - size, cy + size * 0.7), (cx - size * 0.3, cy - size * 0.8), (cx + size * 0.2, cy - size * 0.3), (cx + size, cy + size * 0.7)]
+        pygame.draw.polygon(surface, col, pts)
+    elif elem == "Toxin":
+        pygame.draw.circle(surface, col, (cx - 3, cy - 2), size // 2)
+        pygame.draw.circle(surface, col, (cx + 3, cy - 2), size // 2)
+        pygame.draw.circle(surface, col, (cx, cy + 4), size // 2)
+    elif elem == "Dark":
+        pygame.draw.circle(surface, col, (cx, cy), size - 1)
+        pygame.draw.circle(surface, PANEL_BG, (cx + 4, cy - 2), size - 3)
+    elif elem == "Light":
+        pygame.draw.circle(surface, col, (cx, cy), size // 2)
+        for ang in range(0, 360, 45):
+            rad = math.radians(ang)
+            pygame.draw.line(surface, col, (cx + math.cos(rad) * (size * 0.55), cy + math.sin(rad) * (size * 0.55)),
+                             (cx + math.cos(rad) * size, cy + math.sin(rad) * size), 2)
+    elif elem == "Chaos":
+        pygame.draw.circle(surface, col, (cx, cy), size - 1, 2)
+        pygame.draw.circle(surface, WHITE, (cx, cy), max(2, size // 3))
+    elif elem == "Spirit":
+        pts = [(cx, cy - size), (cx + size * 0.65, cy), (cx, cy + size), (cx - size * 0.65, cy)]
+        pygame.draw.polygon(surface, col, pts)
+        pygame.draw.polygon(surface, dark, pts, 1)
+    else:  # Metal
+        pts = [(cx - size * 0.6, cy - size * 0.8), (cx + size * 0.6, cy - size * 0.8), (cx + size, cy), (cx + size * 0.6, cy + size * 0.8), (cx - size * 0.6, cy + size * 0.8), (cx - size, cy)]
+        pygame.draw.polygon(surface, col, pts)
 
-MAX_ROUNDS = 20
-round_no = 1
-scroll_offset = 0
-ARROWS_PER_PAGE = 15  # Show all arrows in 5x3 grid
 
-agent = AIAgent()
+def draw_archer(surface, cx, cy, facing_right=True, aura_color=ACCENT, pull=0.0, hit_flash=0.0):
+    """Draw a stylized tactical archer silhouette with bow, quiver, and aura."""
+    dir_sign = 1 if facing_right else -1
+    # Ground shadow & aura ring
+    pygame.draw.ellipse(surface, (10, 14, 22), (cx - 32, cy + 36, 64, 16))
+    pygame.draw.ellipse(surface, aura_color, (cx - 30, cy + 38, 60, 12), 2)
 
-# Game state management
-class GameState:
-    def __init__(self):
-        self.phase = "player_pick"  # player_pick, animating, round_resolved, game_over
-        self.selected_player_idxs = []
-        self.round_logs = []  # Current round logs
-        self.all_rounds = []  # All rounds history
-        self.animation_timer = 0.0
-        self.animation_duration = 3.0
-        self.hover_idx = -1
-        self.particles = []
-        self.float_texts = []
-        self.arrow_animations = []
-        self.hp_animations = {"player": 0, "ai": 0}
-        self.ai_prediction_display = ""
-        self.log_scroll = 0  # Scroll offset for logs
-        self.current_round_data = {}
+    body_col = WHITE if hit_flash > 0 else (215, 226, 245) if facing_right else (235, 195, 200)
+    cloak_col = (44, 96, 168) if facing_right else (138, 46, 62)
+    if hit_flash > 0:
+        cloak_col = RED
 
-game_state = GameState()
+    # Cloak / torso
+    cloak_pts = [
+        (cx - 10 * dir_sign, cy - 12),
+        (cx + 12 * dir_sign, cy - 10),
+        (cx + 16 * dir_sign, cy + 36),
+        (cx - 18 * dir_sign, cy + 36),
+    ]
+    pygame.draw.polygon(surface, cloak_col, cloak_pts)
+    pygame.draw.polygon(surface, aura_color, cloak_pts, 1)
+
+    # Head & hood
+    pygame.draw.circle(surface, body_col, (cx, cy - 24), 11)
+    pygame.draw.arc(surface, aura_color, (cx - 12, cy - 36, 24, 24), 0, math.pi, 2)
+
+    # Bow arc in front
+    bow_x = cx + 22 * dir_sign
+    bow_rect = pygame.Rect(bow_x - 14, cy - 28, 28, 56)
+    start_a = -math.pi / 2 if facing_right else math.pi / 2
+    end_a = math.pi / 2 if facing_right else 3 * math.pi / 2
+    pygame.draw.arc(surface, GOLD, bow_rect, start_a, end_a, 3)
+
+    # Bowstring (pulled back during draw)
+    pull_x = bow_x - int(14 * pull) * dir_sign
+    pygame.draw.line(surface, (220, 230, 245), (bow_x, cy - 26), (pull_x, cy), 1)
+    pygame.draw.line(surface, (220, 230, 245), (pull_x, cy), (bow_x, cy + 26), 1)
+    if pull > 0.05:
+        pygame.draw.line(surface, aura_color, (pull_x, cy), (bow_x + 12 * dir_sign, cy), 2)
+
 
 # Animation classes
 class ArrowAnimation:
-    def __init__(self, start_x, start_y, end_x, end_y, color, element):
-        self.start_x = start_x
-        self.start_y = start_y
-        self.end_x = end_x
-        self.end_y = end_y
-        self.current_x = start_x
-        self.current_y = start_y
+    def __init__(self, start_x, start_y, end_x, end_y, color, element, delay=0.0):
+        self.start_x = float(start_x)
+        self.start_y = float(start_y)
+        self.end_x = float(end_x)
+        self.end_y = float(end_y)
+        self.current_x = float(start_x)
+        self.current_y = float(start_y)
+        self.prev_x = float(start_x)
+        self.prev_y = float(start_y)
         self.color = color
         self.element = element
+        self.delay = delay
+        self.elapsed = 0.0
+        self.duration = 0.95
         self.progress = 0.0
-        self.speed = 0.02
+        self.arc_height = random.uniform(32, 58)
         self.active = True
-        
-    def update(self):
-        if self.progress < 1.0:
-            self.progress += self.speed
-            t = self.progress
-            # Smooth easing
-            t = t * t * (3.0 - 2.0 * t)
-            self.current_x = self.start_x + (self.end_x - self.start_x) * t
-            self.current_y = self.start_y + (self.end_y - self.start_y) * t
-        else:
+
+    def update(self, dt):
+        self.elapsed += dt
+        if self.elapsed < self.delay:
+            return
+        t = min(1.0, (self.elapsed - self.delay) / self.duration)
+        self.progress = t
+        ease = t * t * (3.0 - 2.0 * t)
+        self.prev_x, self.prev_y = self.current_x, self.current_y
+        self.current_x = self.start_x + (self.end_x - self.start_x) * ease
+        arc = math.sin(t * math.pi) * self.arc_height
+        self.current_y = self.start_y + (self.end_y - self.start_y) * ease - arc
+        if t >= 1.0:
             self.active = False
 
+
+class Shockwave:
+    def __init__(self, x, y, color, max_radius=120):
+        self.x = x
+        self.y = y
+        self.color = color
+        self.radius = 6.0
+        self.max_radius = max_radius
+        self.life = 0.55
+        self.max_life = 0.55
+
+    def update(self, dt):
+        self.life -= dt
+        t = 1.0 - max(0.0, self.life / self.max_life)
+        self.radius = 6.0 + (self.max_radius - 6.0) * (1 - (1 - t) ** 2)
+        return self.life > 0
+
+
 class HPAnimation:
-    def __init__(self, target_hp, current_hp, duration=1.0):
-        self.start_hp = current_hp
-        self.target_hp = target_hp
+    def __init__(self, target_hp, current_hp, duration=0.75):
+        self.start_hp = float(current_hp)
+        self.target_hp = float(target_hp)
         self.duration = duration
         self.timer = 0.0
         self.active = True
-        
+
     def update(self, dt):
         self.timer += dt
         if self.timer >= self.duration:
             self.active = False
             return self.target_hp
-        
         t = self.timer / self.duration
-        t = t * t * (3.0 - 2.0 * t)  # Smooth easing
+        t = t * t * (3.0 - 2.0 * t)
         return self.start_hp + (self.target_hp - self.start_hp) * t
 
-def draw_panel(rect, title, subtitle=""):
-    # Enhanced panel with gradient effect
-    pygame.draw.rect(WIN, PANEL, rect, border_radius=12)
-    pygame.draw.rect(WIN, ACCENT, (rect.x, rect.y, rect.width, 40), border_radius=12)
-    
-    # Title
-    title_surface = TITLE_FONT.render(title, True, WHITE)
-    WIN.blit(title_surface, (rect.x + 15, rect.y + 8))
-    
-    # Subtitle if provided
-    if subtitle:
-        subtitle_surface = SMALL.render(subtitle, True, (200, 200, 200))
-        WIN.blit(subtitle_surface, (rect.x + 15, rect.y + 35))
 
-def draw_button(rect, label, hover=False, enabled=True):
-    if not enabled:
-        base = (60, 60, 70)
-        text_color = (120, 120, 120)
-    else:
-        base = (70, 140, 200) if not hover else (90, 160, 220)
-        text_color = WHITE
-    
-    shadow = pygame.Rect(rect.x, rect.y + 3, rect.width, rect.height)
-    pygame.draw.rect(WIN, (20, 30, 40), shadow, border_radius=10)
-    pygame.draw.rect(WIN, base, rect, border_radius=10)
-    txt = BIG.render(label, True, text_color)
-    WIN.blit(txt, (rect.centerx - txt.get_width()//2, rect.centery - txt.get_height()//2))
+class GameState:
+    def __init__(self):
+        self.phase = "player_pick"  # player_pick, animating, round_resolved, game_over
+        self.selected_player_idxs = []
+        self.animation_timer = 0.0
+        self.animation_duration = 2.1
+        self.clash_triggered = False
+        self.hover_idx = -1
+        self.particles = []
+        self.shockwaves = []
+        self.float_texts = []
+        self.arrow_animations = []
+        self.hp_animations = {"player": None, "ai": None}
+        self.display_player_hp = 200.0
+        self.display_ai_hp = 200.0
+        self.player_flash = 0.0
+        self.ai_flash = 0.0
+        self.shake_timer = 0.0
+        self.status_line = "Select 3 arrows from your quiver to begin Round 1."
+        self.current_round_data = {}
+        self.active_tab = "arena"  # arena, armory, profile
+        self.profile_recorded = False
+        self.armory_filter = "ALL"
+        self.armory_selected = WEAPON_NAMES[0]
+        self.armory_anim_t = 0.0
+        self.armory_sparks = []
 
-def draw_hp(x, y, hp, width=250, height=24, label="HP"):
-    # Background
-    pygame.draw.rect(WIN, (40, 40, 50), (x, y, width, height), border_radius=12)
-    
-    # HP bar
-    frac = max(0, min(1, hp/200.0))
-    hp_width = int(width * frac)
-    if hp_width > 0:
-        color = GREEN if frac > 0.3 else (RED if frac > 0.1 else (100, 0, 0))
-        pygame.draw.rect(WIN, color, (x, y, hp_width, height), border_radius=12)
-    
-    # Border
-    pygame.draw.rect(WIN, (80, 80, 90), (x, y, width, height), 2, border_radius=12)
-    
-    # Text
-    hp_text = f"{label}: {int(hp)}/200"
-    text_surface = SMALL.render(hp_text, True, WHITE)
-    WIN.blit(text_surface, (x + 8, y + 4))
+
+def load_profile():
+    default = {
+        "player_name": "Challenger",
+        "wins": 0,
+        "losses": 0,
+        "draws": 0,
+        "best_round_power": 0.0,
+        "element_usage": {},
+        "bot_records": {
+            "easy": {"w": 0, "l": 0, "d": 0},
+            "medium": {"w": 0, "l": 0, "d": 0},
+            "hard": {"w": 0, "l": 0, "d": 0},
+        },
+        "history": [],
+    }
+    if os.path.exists(PROFILE_PATH):
+        try:
+            with open(PROFILE_PATH, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            default.update(data)
+        except Exception:
+            pass
+    return default
+
+
+def save_profile(prof):
+    try:
+        with open(PROFILE_PATH, "w", encoding="utf-8") as f:
+            json.dump(prof, f, indent=2)
+    except Exception:
+        pass
+
+
+player_profile = load_profile()
+
+
+game_state = GameState()
+agent = AIAgent(difficulty="medium")
+round_no = 1
+
 
 def reset_match():
-    # draw 15 random arrows from the 30 pool for this match (shared pool)
     all_arrows = WEAPON_NAMES.copy()
     random.shuffle(all_arrows)
     match_pool = all_arrows[:30]
-    player_deck = all_arrows[:15]
+    p_deck = all_arrows[:15]
     random.shuffle(all_arrows)
-    ai_deck = all_arrows[:15]
-    player_hp = 200
-    ai_hp = 200
-    return player_hp, ai_hp, player_deck, ai_deck, match_pool
+    a_deck = all_arrows[:15]
+    return 200, 200, p_deck, a_deck, match_pool
+
 
 player_hp, ai_hp, player_deck, ai_deck, match_pool = reset_match()
 match_id = int(time.time())
 
-# Game initialized successfully
 
-def add_round_log(line, color=WHITE):
-    game_state.round_logs.append((line, color))
+def do_reset():
+    global player_hp, ai_hp, player_deck, ai_deck, match_pool, round_no, match_id
+    player_hp, ai_hp, player_deck, ai_deck, match_pool = reset_match()
+    round_no = 1
+    match_id = int(time.time())
+    game_state.selected_player_idxs.clear()
+    game_state.particles.clear()
+    game_state.shockwaves.clear()
+    game_state.float_texts.clear()
+    game_state.arrow_animations.clear()
+    game_state.hp_animations = {"player": None, "ai": None}
+    game_state.display_player_hp = 200.0
+    game_state.display_ai_hp = 200.0
+    game_state.player_flash = 0.0
+    game_state.ai_flash = 0.0
+    game_state.shake_timer = 0.0
+    game_state.clash_triggered = False
+    game_state.current_round_data = {}
+    game_state.hover_idx = -1
+    game_state.profile_recorded = False
+    game_state.status_line = f"New match vs {agent.bot_name} ({agent.difficulty.upper()}) — pick 3 arrows."
+    game_state.phase = "player_pick"
 
-def add_global_log(line, color=WHITE):
-    # Add to current round and global history
-    game_state.round_logs.append((line, color))
 
-def clear_round():
-    """Reset UI selection state between rounds"""
-    global scroll_offset
-    game_state.selected_player_idxs = []
-    # Save current round logs to history
-    if game_state.round_logs:
-        game_state.all_rounds.append({
-            "round": round_no,
-            "logs": game_state.round_logs.copy()
-        })
-    game_state.round_logs = []
-    
-    # clamp scroll_offset so page stays valid
-    try:
-        deck_len = len(player_deck)
-    except NameError:
-        deck_len = len(match_pool)
-    if scroll_offset + ARROWS_PER_PAGE > deck_len:
-        scroll_offset = max(0, deck_len - ARROWS_PER_PAGE)
-
-def save_human_log(match_id, round_no, remaining, picks, ai_picks, player_hp, ai_hp, filename="human_game_log.csv"):
+def save_human_log(m_id, r_no, remaining, picks, ai_picks, p_hp, a_hp, filename="human_game_log.csv"):
     file_exists = os.path.isfile(filename)
     with open(filename, "a", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
         if not file_exists:
             writer.writerow(["Match_ID", "Round", "Remaining_Pool", "Player_Picks", "AI_Picks", "Player_HP", "AI_HP"])
-        writer.writerow([match_id, round_no, "|".join(remaining), "|".join(picks), "|".join(ai_picks), player_hp, ai_hp])
+        writer.writerow([m_id, r_no, "|".join(remaining), "|".join(picks), "|".join(ai_picks), p_hp, a_hp])
 
-def render_inventory(inv, selected_idxs, start_x=INV_START_X, start_y=INV_START_Y):
-    start_y +=0  # Move down to avoid HP bar
-    visible_inv = inv[scroll_offset:scroll_offset + ARROWS_PER_PAGE]
-    
-    for idx, name in enumerate(visible_inv):
-        col = idx % 5  # 5 columns to fit all arrows
-        row = idx // 5
-        x = start_x + col * (INV_W + GAP_X)
-        y = start_y + row * (INV_H + GAP_Y)
-        r = pygame.Rect(x, y, INV_W, INV_H)
-        
-        # card base
-        pygame.draw.rect(WIN, (62, 64, 74), r, border_radius=12)
-        
-        # hover effect
-        global_selected = scroll_offset + idx
-        if global_selected == game_state.hover_idx:
-            pygame.draw.rect(WIN, (120, 120, 140), r, 3, border_radius=12)
-        
-        if global_selected in selected_idxs:
-            pygame.draw.rect(WIN, HIGHLIGHT, r, 4, border_radius=12)
-        
-        # title and stats - better spacing
-        elem = WEAPON_MAP[name]['Element']
-        dmg = WEAPON_MAP[name]['Damage']
-        
-        # Arrow name (truncate if too long) - allow longer names with larger boxes
-        display_name = name
-        if len(name) > 18:
-            display_name = name[:15] + "..."
-        lbl = FONT.render(f"{global_selected + 1}. {display_name}", True, WHITE)
-        WIN.blit(lbl, (x + 8, y + 8))
-        
-        # Damage stat
-        stat = SMALL.render(f"DMG: {dmg}", True, (210, 210, 210))
-        WIN.blit(stat, (x + 10, y + 30))
-        
-        # elemental badge - better positioned
-        badge_r = pygame.Rect(x + r.width - 70, y + r.height -20, 60, 18)
-        col = get_element_color(elem)
-        pygame.draw.rect(WIN, col, badge_r, border_radius=10)
-        etxt = SMALL.render(elem, True, (20, 20, 22))
-        WIN.blit(etxt, (badge_r.x + badge_r.width//2 - etxt.get_width()//2, badge_r.y + 2))
-    
-    # up/down arrows - positioned for 3-column layout
-    if scroll_offset > 0:
-        up_btn = pygame.Rect(start_x + 3 * INV_W + 3 * GAP_X, start_y, 50, 50)
-        pygame.draw.rect(WIN, ACCENT, up_btn, border_radius=10)
-        WIN.blit(FONT.render("↑", True, WHITE), (up_btn.x + 18, up_btn.y + 12))
-    
-    if scroll_offset + ARROWS_PER_PAGE < len(inv):
-        down_btn = pygame.Rect(start_x + 3 * INV_W + 3 * GAP_X, start_y + 2 * (INV_H + GAP_Y), 50, 50)
-        pygame.draw.rect(WIN, ACCENT, down_btn, border_radius=10)
-        WIN.blit(FONT.render("↓", True, WHITE), (down_btn.x + 18, down_btn.y + 12))
 
-def spawn_particles(center_x, center_y, color, count=24, speed=3.0):
+def spawn_particles(cx, cy, color, count=24, speed=3.5):
     for _ in range(count):
-        ang = random.uniform(0, 6.283)
-        mag = random.uniform(0.6, 1.0) * speed
-        vx = mag * math.cos(ang)
-        vy = mag * math.sin(ang)
+        ang = random.uniform(0, 2 * math.pi)
+        mag = random.uniform(0.4, 1.0) * speed
         game_state.particles.append({
-            "x": float(center_x),
-            "y": float(center_y),
-            "vx": vx,
-            "vy": vy,
-            "life": random.uniform(0.6, 1.0),
-            "size": random.randint(2, 4),
-            "color": color
+            "x": float(cx),
+            "y": float(cy),
+            "vx": mag * math.cos(ang),
+            "vy": mag * math.sin(ang),
+            "life": random.uniform(0.35, 0.85),
+            "max_life": 0.85,
+            "size": random.randint(2, 5),
+            "color": color,
         })
 
+
 def add_float_text(x, y, text, color):
-    game_state.float_texts.append({"x": float(x), "y": float(y), "text": text, "color": color, "vy": -0.6, "life": 1.4})
+    game_state.float_texts.append({"x": float(x), "y": float(y), "text": text, "color": color, "vy": -0.9, "life": 1.3})
+
 
 def update_fx(dt):
-    # particles
+    game_state.player_flash = max(0.0, game_state.player_flash - dt)
+    game_state.ai_flash = max(0.0, game_state.ai_flash - dt)
+    game_state.shake_timer = max(0.0, game_state.shake_timer - dt)
+
     i = 0
     while i < len(game_state.particles):
         p = game_state.particles[i]
         p["x"] += p["vx"]
         p["y"] += p["vy"]
-        p["vy"] += 0.03  # slight gravity
+        p["vy"] += 0.05
         p["life"] -= dt
         if p["life"] <= 0:
             game_state.particles.pop(i)
         else:
             i += 1
-    
-    # float texts
+
+    game_state.shockwaves = [sw for sw in game_state.shockwaves if sw.update(dt)]
+
     j = 0
     while j < len(game_state.float_texts):
         t = game_state.float_texts[j]
@@ -352,514 +459,786 @@ def update_fx(dt):
             game_state.float_texts.pop(j)
         else:
             j += 1
-    
-    # arrow animations
+
     k = 0
     while k < len(game_state.arrow_animations):
         arrow = game_state.arrow_animations[k]
-        arrow.update()
+        arrow.update(dt)
+        if arrow.elapsed >= arrow.delay and arrow.active and random.random() < 0.7:
+            spawn_particles(arrow.current_x, arrow.current_y, arrow.color, count=2, speed=1.1)
         if not arrow.active:
+            spawn_particles(arrow.end_x, arrow.end_y, arrow.color, count=14, speed=3.0)
             game_state.arrow_animations.pop(k)
         else:
             k += 1
 
-def draw_fx():
+
+def draw_panel(rect, title, subtitle="", accent=ACCENT):
+    # Drop shadow
+    shadow = pygame.Rect(rect.x + 2, rect.y + 4, rect.width, rect.height)
+    pygame.draw.rect(WIN, (6, 8, 14), shadow, border_radius=14)
+    # Main body & border
+    pygame.draw.rect(WIN, PANEL_BG, rect, border_radius=14)
+    pygame.draw.rect(WIN, PANEL_BORDER, rect, 2, border_radius=14)
+    # Header strip
+    header = pygame.Rect(rect.x, rect.y, rect.width, 40)
+    pygame.draw.rect(WIN, (28, 36, 56), header, border_top_left_radius=14, border_top_right_radius=14)
+    pygame.draw.line(WIN, accent, (rect.x + 12, rect.y + 40), (rect.right - 12, rect.y + 40), 2)
+
+    t_surf = HEAD_FONT.render(title, True, WHITE)
+    WIN.blit(t_surf, (rect.x + 16, rect.y + 9))
+    if subtitle:
+        s_surf = SMALL.render(subtitle, True, MUTED)
+        WIN.blit(s_surf, (rect.right - s_surf.get_width() - 16, rect.y + 13))
+
+
+def draw_hp_bar(x, y, hp, width=230, height=22, label="HP", fill_col=GREEN):
+    pygame.draw.rect(WIN, (12, 16, 26), (x, y, width, height), border_radius=11)
+    frac = max(0.0, min(1.0, hp / 200.0))
+    fill_w = int(width * frac)
+    bar_col = fill_col if frac > 0.35 else (YELLOW if frac > 0.15 else RED)
+    if fill_w > 0:
+        pygame.draw.rect(WIN, bar_col, (x, y, fill_w, height), border_radius=11)
+        # Top highlight sheen
+        pygame.draw.rect(WIN, (255, 255, 255), (x + 4, y + 3, max(0, fill_w - 8), 3), border_radius=2)
+    # Segments
+    for seg in range(1, 4):
+        sx = x + (width * seg) // 4
+        pygame.draw.line(WIN, (20, 26, 40), (sx, y + 2), (sx, y + height - 2), 1)
+    pygame.draw.rect(WIN, (75, 92, 125), (x, y, width, height), 2, border_radius=11)
+    txt = TINY.render(f"{label}: {int(round(hp))}/200", True, WHITE)
+    WIN.blit(txt, (x + width // 2 - txt.get_width() // 2, y + height // 2 - txt.get_height() // 2))
+
+
+def draw_button(rect, label, hover=False, enabled=True, active=False, accent=ACCENT):
+    if not enabled:
+        bg = (36, 42, 56)
+        border = (54, 62, 80)
+        txt_col = (105, 115, 135)
+    elif active:
+        bg = accent
+        border = WHITE
+        txt_col = WHITE
+    else:
+        bg = (58, 125, 200) if hover else (40, 86, 145)
+        border = (130, 195, 255) if hover else accent
+        txt_col = WHITE
+    pygame.draw.rect(WIN, bg, rect, border_radius=10)
+    pygame.draw.rect(WIN, border, rect, 2, border_radius=10)
+    txt = SUB_FONT.render(label, True, txt_col)
+    WIN.blit(txt, (rect.centerx - txt.get_width() // 2, rect.centery - txt.get_height() // 2))
+
+
+def draw_arrow_card(x, y, idx, name, selected=False, hovered=False, opponent=False, played=False):
+    lift = -4 if (hovered and not opponent) else 0
+    r = pygame.Rect(x, y + lift, CARD_W, CARD_H)
+    elem = WEAPON_MAP[name]["Element"]
+    dmg = WEAPON_MAP[name]["Damage"]
+    ecol = get_element_color(elem)
+
+    if played:
+        bg = (74, 34, 46)
+        border = RED
+        bw = 3
+    elif selected:
+        bg = (40, 58, 86)
+        border = GOLD
+        bw = 3
+    elif hovered and not opponent:
+        bg = (44, 54, 76)
+        border = ACCENT
+        bw = 2
+    elif opponent:
+        bg = (28, 34, 48)
+        border = (52, 62, 84)
+        bw = 1
+    else:
+        bg = (34, 42, 60)
+        border = (62, 76, 106)
+        bw = 1
+
+    # Card shadow & body
+    pygame.draw.rect(WIN, (8, 10, 18), (r.x + 2, r.y + 3, r.width, r.height), border_radius=10)
+    pygame.draw.rect(WIN, bg, r, border_radius=10)
+    # Elemental top stripe
+    pygame.draw.rect(WIN, ecol, (r.x, r.y, r.width, 6), border_top_left_radius=10, border_top_right_radius=10)
+    pygame.draw.rect(WIN, border, r, bw, border_radius=10)
+
+    # Index & element icon
+    num_surf = TINY.render(f"#{idx + 1}", True, MUTED)
+    WIN.blit(num_surf, (r.x + 8, r.y + 11))
+    draw_element_icon(WIN, elem, r.right - 18, r.y + 20, size=8)
+
+    # Arrow name (cleanly wrapped or trimmed)
+    short_name = name.replace(" Arrow", "")
+    name_surf = SUB_FONT.render(short_name, True, WHITE if not opponent or played else (205, 212, 226))
+    WIN.blit(name_surf, (r.x + 8, r.y + 28))
+
+    # Damage & Element Pill
+    dmg_surf = TINY.render(f"DMG {dmg}", True, GOLD if selected or played else (210, 218, 232))
+    WIN.blit(dmg_surf, (r.x + 8, r.bottom - 22))
+
+    badge = pygame.Rect(r.right - 56, r.bottom - 24, 48, 17)
+    pygame.draw.rect(WIN, ecol, badge, border_radius=8)
+    esurf = TINY.render(elem[:6], True, (18, 20, 26))
+    WIN.blit(esurf, (badge.centerx - esurf.get_width() // 2, badge.centery - esurf.get_height() // 2))
+
+
+def render_player_deck():
+    start_x = PLAYER_PANEL.x + 15
+    start_y = PLAYER_PANEL.y + 54
+    for idx, name in enumerate(player_deck[:15]):
+        col = idx % 5
+        row = idx // 5
+        x = start_x + col * (CARD_W + GAP_X)
+        y = start_y + row * (CARD_H + GAP_Y)
+        draw_arrow_card(
+            x, y, idx, name,
+            selected=(idx in game_state.selected_player_idxs),
+            hovered=(idx == game_state.hover_idx and game_state.phase == "player_pick"),
+        )
+
+
+def render_ai_deck():
+    start_x = AI_PANEL.x + 15
+    start_y = AI_PANEL.y + 54
+    played = set(game_state.current_round_data.get("ai_combo", [])) if game_state.phase == "round_resolved" else set()
+    for idx, name in enumerate(ai_deck[:15]):
+        col = idx % 5
+        row = idx // 5
+        x = start_x + col * (CARD_W + GAP_X)
+        y = start_y + row * (CARD_H + GAP_Y)
+        draw_arrow_card(x, y, idx, name, opponent=True, played=(name in played))
+
+
+def draw_battle_arena(shake_dx, shake_dy):
+    rect = ARENA_RECT.move(shake_dx, shake_dy)
+    pygame.draw.rect(WIN, (8, 10, 18), (rect.x + 2, rect.y + 4, rect.width, rect.height), border_radius=16)
+    pygame.draw.rect(WIN, ARENA_BG, rect, border_radius=16)
+    pygame.draw.rect(WIN, PANEL_BORDER, rect, 2, border_radius=16)
+
+    # Center clash ring
+    cx, cy = rect.centerx, rect.centery - 8
+    pygame.draw.circle(WIN, (22, 30, 50), (cx, cy), 68, 2)
+    pygame.draw.circle(WIN, (32, 46, 76), (cx, cy), 44, 1)
+
+    # Champions & HP bars
+    p_x, p_y = rect.x + 115, rect.centery - 6
+    a_x, a_y = rect.right - 115, rect.centery - 6
+    pull = min(1.0, game_state.animation_timer / 0.5) if game_state.phase == "animating" else (
+        0.35 * len(game_state.selected_player_idxs) / 3.0 if game_state.phase == "player_pick" else 0.0
+    )
+    draw_archer(WIN, p_x, p_y, facing_right=True, aura_color=ACCENT, pull=pull, hit_flash=game_state.player_flash)
+    draw_archer(WIN, a_x, a_y, facing_right=False, aura_color=DIFF_COLORS[agent.difficulty], pull=pull, hit_flash=game_state.ai_flash)
+
+    # Labels & HP bars above champions
+    p_lbl = HEAD_FONT.render("YOU", True, WHITE)
+    WIN.blit(p_lbl, (p_x - p_lbl.get_width() // 2, rect.y + 16))
+    draw_hp_bar(p_x - 95, rect.y + 44, game_state.display_player_hp, width=190, height=22, label="HP", fill_col=GREEN)
+
+    ai_lbl = HEAD_FONT.render(agent.bot_name.upper(), True, DIFF_COLORS[agent.difficulty])
+    WIN.blit(ai_lbl, (a_x - ai_lbl.get_width() // 2, rect.y + 16))
+    draw_hp_bar(a_x - 95, rect.y + 44, game_state.display_ai_hp, width=190, height=22, label="HP", fill_col=ACCENT)
+
+    # Center content by phase
+    if game_state.phase == "player_pick":
+        title = HEAD_FONT.render(f"ROUND {round_no} OF {MAX_ROUNDS} — LOCK IN 3 ARROWS", True, GOLD)
+        WIN.blit(title, (cx - title.get_width() // 2, rect.y + 22))
+        # 3 Quiver Slots (NO synergy/strategy hints!)
+        slot_w, slot_h = 156, 74
+        total_w = slot_w * 3 + 28
+        sx0 = cx - total_w // 2
+        sy0 = rect.y + 82
+        for i in range(3):
+            sr = pygame.Rect(sx0 + i * (slot_w + 14), sy0, slot_w, slot_h)
+            if i < len(game_state.selected_player_idxs):
+                aname = player_deck[game_state.selected_player_idxs[i]]
+                elem = WEAPON_MAP[aname]["Element"]
+                dmg = WEAPON_MAP[aname]["Damage"]
+                ecol = get_element_color(elem)
+                pygame.draw.rect(WIN, (34, 46, 70), sr, border_radius=12)
+                pygame.draw.rect(WIN, ecol, sr, 2, border_radius=12)
+                draw_element_icon(WIN, elem, sr.x + 22, sr.centery, size=11)
+                n_s = SUB_FONT.render(aname.replace(" Arrow", ""), True, WHITE)
+                d_s = TINY.render(f"{elem} • {dmg} DMG", True, GOLD)
+                WIN.blit(n_s, (sr.x + 42, sr.y + 18))
+                WIN.blit(d_s, (sr.x + 42, sr.y + 40))
+            else:
+                pygame.draw.rect(WIN, (18, 24, 38), sr, border_radius=12)
+                pygame.draw.rect(WIN, (48, 60, 88), sr, 2, border_radius=12)
+                empty_s = SMALL.render(f"Slot {i + 1}", True, MUTED)
+                WIN.blit(empty_s, (sr.centerx - empty_s.get_width() // 2, sr.centery - empty_s.get_height() // 2))
+
+        st = SMALL.render(game_state.status_line, True, MUTED)
+        WIN.blit(st, (cx - st.get_width() // 2, sy0 + slot_h + 18))
+
+    elif game_state.phase == "animating":
+        pct = min(100, int((game_state.animation_timer / game_state.animation_duration) * 100))
+        lbl = BIG.render(f"VOLLEY IN FLIGHT... {pct}%", True, GOLD)
+        WIN.blit(lbl, (cx - lbl.get_width() // 2, rect.y + 24))
+
+    elif game_state.phase == "round_resolved" and game_state.current_round_data:
+        d = game_state.current_round_data
+        if d["winner"] == "Player":
+            banner, bcol = f"VICTORY!  AI TAKES {int(d['damage_to_ai'])} DMG", GREEN
+        elif d["winner"] == "AI":
+            banner, bcol = f"{agent.bot_name.upper()} WINS!  YOU TAKE {int(d['damage_to_player'])} DMG", RED
+        else:
+            banner, bcol = "CLASH TIED — NO DAMAGE", YELLOW
+
+        b_surf = TITLE_FONT.render(banner, True, bcol)
+        WIN.blit(b_surf, (cx - b_surf.get_width() // 2, rect.y + 22))
+
+        # Side-by-side breakdown cards (shown AFTER round resolves)
+        card_w, card_h = 310, 128
+        p_card = pygame.Rect(cx - card_w - 20, rect.y + 68, card_w, card_h)
+        a_card = pygame.Rect(cx + 20, rect.y + 68, card_w, card_h)
+
+        for box, title_t, col, combo, base, syn, eff, pwr in [
+            (p_card, "YOUR COMBO", GREEN, d["player_combo"], d["player_base"], d["player_syn"], d["player_elem_eff"], d["player_power"]),
+            (a_card, f"{agent.bot_name.upper()} COMBO", RED, d["ai_combo"], d["ai_base"], d["ai_syn"], d["ai_elem_eff"], d["ai_power"]),
+        ]:
+            pygame.draw.rect(WIN, (22, 30, 48), box, border_radius=12)
+            pygame.draw.rect(WIN, col, box, 2, border_radius=12)
+            WIN.blit(SUB_FONT.render(title_t, True, col), (box.x + 12, box.y + 10))
+            short_c = ", ".join(c.replace(" Arrow", "") for c in combo)
+            WIN.blit(SMALL.render(short_c, True, WHITE), (box.x + 12, box.y + 34))
+            WIN.blit(SMALL.render(f"Base: {base:.0f}  |  Synergy: {syn:.1f}x  |  Elem: {eff:.2f}x", True, MUTED), (box.x + 12, box.y + 62))
+            WIN.blit(BIG.render(f"Power: {pwr:.1f}", True, GOLD), (box.x + 12, box.y + 90))
+
+
+def record_match_to_profile(winner_hp, bot_hp):
+    if game_state.profile_recorded:
+        return
+    game_state.profile_recorded = True
+    diff = agent.difficulty
+    rec = player_profile["bot_records"].setdefault(diff, {"w": 0, "l": 0, "d": 0})
+    if winner_hp > bot_hp:
+        player_profile["wins"] += 1
+        rec["w"] += 1
+        res = "WIN"
+    elif bot_hp > winner_hp:
+        player_profile["losses"] += 1
+        rec["l"] += 1
+        res = "LOSS"
+    else:
+        player_profile["draws"] += 1
+        rec["d"] += 1
+        res = "DRAW"
+    player_profile["history"].insert(0, {
+        "time": datetime.now().strftime("%Y-%m-%d %H:%M"),
+        "bot": agent.bot_name,
+        "difficulty": diff.upper(),
+        "result": res,
+        "score": f"{winner_hp} - {bot_hp}",
+    })
+    player_profile["history"] = player_profile["history"][:10]
+    save_profile(player_profile)
+
+
+def get_armory_filtered():
+    if game_state.armory_filter == "ALL":
+        return WEAPON_NAMES
+    return [w["name"] for w in WEAPONS if w["Element"] == game_state.armory_filter]
+
+
+def get_armory_filter_rects():
+    filters = ["ALL"] + ELEMENT_POOL
+    rects = {}
+    x0, y0 = 36, 118
+    for i, f_name in enumerate(filters):
+        col = i % 7
+        row = i // 7
+        rects[f_name] = pygame.Rect(x0 + col * 106, y0 + row * 32, 98, 26)
+    return rects
+
+
+def draw_armory_tab(dt):
+    game_state.armory_anim_t += dt
+    left_panel = pygame.Rect(20, TOP_BAR.bottom + 12, 770, HEIGHT - TOP_BAR.bottom - 28)
+    right_panel = pygame.Rect(806, TOP_BAR.bottom + 12, 574, HEIGHT - TOP_BAR.bottom - 28)
+
+    draw_panel(left_panel, f"RULES & POWERS ({len(WEAPONS)} ARROWS)", "Click any arrow to inspect stats & passives", accent=GOLD)
+    draw_panel(right_panel, "WEAPON SHOWCASE", "Classic Tactical Profile", accent=get_element_color(WEAPON_MAP[game_state.armory_selected]["Element"]))
+
+    mx, my = pygame.mouse.get_pos()
+    for f_name, f_rect in get_armory_filter_rects().items():
+        col = GOLD if f_name == "ALL" else get_element_color(f_name)
+        draw_button(
+            f_rect,
+            f_name,
+            hover=f_rect.collidepoint((mx, my)),
+            active=(game_state.armory_filter == f_name),
+            accent=col,
+        )
+
+    filtered = get_armory_filtered()
+    gx0, gy0 = 36, 190
+    cw, ch, gx, gy = 114, 76, 10, 8
+    for idx, name in enumerate(filtered[:36]):
+        col_i, row_i = idx % 6, idx // 6
+        x = gx0 + col_i * (cw + gx)
+        y = gy0 + row_i * (ch + gy)
+        r = pygame.Rect(x, y, cw, ch)
+        elem = WEAPON_MAP[name]["Element"]
+        dmg = WEAPON_MAP[name]["Damage"]
+        ecol = get_element_color(elem)
+        is_sel = (name == game_state.armory_selected)
+        is_hov = r.collidepoint((mx, my))
+        lift = -3 if is_hov else 0
+        cr = pygame.Rect(x, y + lift, cw, ch)
+
+        pygame.draw.rect(WIN, (38, 52, 78) if is_sel else ((34, 42, 62) if is_hov else (26, 32, 48)), cr, border_radius=10)
+        pygame.draw.rect(WIN, ecol, (cr.x, cr.y, cr.width, 5), border_top_left_radius=10, border_top_right_radius=10)
+        pygame.draw.rect(WIN, GOLD if is_sel else (ecol if is_hov else PANEL_BORDER), cr, 2 if (is_sel or is_hov) else 1, border_radius=10)
+
+        draw_element_icon(WIN, elem, cr.right - 16, cr.y + 18, size=7)
+        WIN.blit(SUB_FONT.render(name.replace(" Arrow", ""), True, WHITE), (cr.x + 8, cr.y + 16))
+        WIN.blit(TINY.render(f"DMG {dmg}", True, GOLD), (cr.x + 8, cr.bottom - 22))
+        badge = pygame.Rect(cr.right - 50, cr.bottom - 23, 42, 16)
+        pygame.draw.rect(WIN, ecol, badge, border_radius=7)
+        es = TINY.render(elem[:5], True, (18, 20, 26))
+        WIN.blit(es, (badge.centerx - es.get_width() // 2, badge.centery - es.get_height() // 2))
+
+    # Animated Showcase on Right
+    sel = game_state.armory_selected
+    info = WEAPON_MAP[sel]
+    elem = info["Element"]
+    dmg = info["Damage"]
+    ecol = get_element_color(elem)
+
+    scx, scy = right_panel.centerx, right_panel.y + 148
+    pulse = 46 + math.sin(game_state.armory_anim_t * 3.2) * 6
+    pygame.draw.circle(WIN, (28, 36, 56), (scx, scy), int(pulse + 16), 2)
+    pygame.draw.circle(WIN, ecol, (scx, scy), int(pulse), 2)
+    # Orbiting sparks
+    for orb_i in range(4):
+        ang = game_state.armory_anim_t * 2.2 + orb_i * (math.pi / 2)
+        ox = scx + math.cos(ang) * (pulse + 10)
+        oy = scy + math.sin(ang) * (pulse + 10)
+        pygame.draw.circle(WIN, ecol, (int(ox), int(oy)), 4)
+    draw_element_icon(WIN, elem, scx, scy, size=24)
+
+    # Animated glowing arrow shaft below emblem
+    shaft_y = scy + 72
+    glow_w = int(170 + math.sin(game_state.armory_anim_t * 4.0) * 18)
+    pygame.draw.line(WIN, ecol, (scx - glow_w // 2, shaft_y), (scx + glow_w // 2, shaft_y), 5)
+    pygame.draw.polygon(WIN, WHITE, [(scx + glow_w // 2 + 12, shaft_y), (scx + glow_w // 2 - 4, shaft_y - 7), (scx + glow_w // 2 - 4, shaft_y + 7)])
+
+    t_s = TITLE_FONT.render(sel.upper(), True, WHITE)
+    WIN.blit(t_s, (scx - t_s.get_width() // 2, shaft_y + 22))
+    tier = "APEX" if dmg >= 34 else ("HEAVY" if dmg >= 30 else ("BALANCED" if dmg >= 26 else "LIGHT"))
+    sub_s = SUB_FONT.render(f"Element: {elem}   •   Base Power: {dmg}   •   Tier: {tier}", True, ecol)
+    WIN.blit(sub_s, (scx - sub_s.get_width() // 2, shaft_y + 54))
+
+    # Big Clear Mysterious Power & Hidden Effect Cards
+    p_card = ELEMENT_POWER_CARDS.get(elem, {"power": elem.upper(), "mystery": "", "hidden": ""})
+    strong_all = [d for (a, d), m in EFFECTIVENESS.items() if a == elem and m >= 1.5]
+    weak_all = [d for (a, d), m in EFFECTIVENESS.items() if a == elem and m < 1.0]
+
+    power_box = pygame.Rect(right_panel.x + 24, shaft_y + 84, right_panel.width - 48, 76)
+    pygame.draw.rect(WIN, (26, 35, 54), power_box, border_radius=10)
+    pygame.draw.rect(WIN, GOLD, power_box, 1, border_radius=10)
+    WIN.blit(HEAD_FONT.render(f"MYSTIC POWER: {p_card['power']}", True, GOLD), (power_box.x + 14, power_box.y + 10))
+    WIN.blit(FONT.render(p_card["mystery"][:66], True, WHITE), (power_box.x + 14, power_box.y + 40))
+
+    hidden_box = pygame.Rect(right_panel.x + 24, shaft_y + 170, right_panel.width - 48, 72)
+    pygame.draw.rect(WIN, (22, 30, 46), hidden_box, border_radius=10)
+    pygame.draw.rect(WIN, ACCENT, hidden_box, 1, border_radius=10)
+    WIN.blit(SUB_FONT.render("HIDDEN EFFECT & REALM", True, ACCENT), (hidden_box.x + 14, hidden_box.y + 10))
+    WIN.blit(FONT.render(p_card["hidden"][:68], True, (220, 228, 242)), (hidden_box.x + 14, hidden_box.y + 38))
+
+    match_box = pygame.Rect(right_panel.x + 24, shaft_y + 252, right_panel.width - 48, 56)
+    pygame.draw.rect(WIN, (20, 26, 42), match_box, border_radius=10)
+    WIN.blit(SUB_FONT.render(f"STRONG VS: {', '.join(strong_all) or 'None'}", True, GREEN), (match_box.x + 14, match_box.y + 8))
+    WIN.blit(SUB_FONT.render(f"WEAK VS: {', '.join(weak_all) or 'None'}", True, RED), (match_box.x + 14, match_box.y + 30))
+
+
+def draw_profile_tab():
+    main_rect = pygame.Rect(20, TOP_BAR.bottom + 12, WIDTH - 40, HEIGHT - TOP_BAR.bottom - 28)
+    draw_panel(main_rect, f"PLAYER PROFILE — {player_profile['player_name'].upper()}", "Saved automatically to player_profile.json", accent=ACCENT)
+
+    w, l, d = player_profile["wins"], player_profile["losses"], player_profile["draws"]
+    total = w + l + d
+    wr = (w / total * 100.0) if total > 0 else 0.0
+    elem_usage = player_profile.get("element_usage", {})
+    fav_elem = max(elem_usage.items(), key=lambda kv: kv[1])[0] if elem_usage else "None yet"
+
+    stat_cards = [
+        ("TOTAL MATCHES", str(total), ACCENT),
+        ("RECORD (W-L-D)", f"{w} - {l} - {d}", GREEN if w >= l else RED),
+        ("WIN RATE", f"{wr:.1f}%", GOLD),
+        ("BEST ROUND POWER", f"{player_profile.get('best_round_power', 0.0):.1f}", HIGHLIGHT),
+        ("FAVORITE ELEMENT", fav_elem, get_element_color(fav_elem) if fav_elem in ELEMENT_COLORS else WHITE),
+    ]
+    cw = 248
+    for i, (lbl, val, col) in enumerate(stat_cards):
+        sr = pygame.Rect(main_rect.x + 22 + i * (cw + 18), main_rect.y + 62, cw, 92)
+        pygame.draw.rect(WIN, (26, 34, 52), sr, border_radius=12)
+        pygame.draw.rect(WIN, col, sr, 2, border_radius=12)
+        WIN.blit(SMALL.render(lbl, True, MUTED), (sr.x + 16, sr.y + 16))
+        WIN.blit(TITLE_FONT.render(val, True, col), (sr.x + 16, sr.y + 44))
+
+    # Bot Breakdown
+    WIN.blit(HEAD_FONT.render("OPPONENT RECORDS", True, WHITE), (main_rect.x + 22, main_rect.y + 178))
+    for i, d_key in enumerate(DIFF_ORDER):
+        br = pygame.Rect(main_rect.x + 22 + i * 440, main_rect.y + 212, 420, 82)
+        rec = player_profile["bot_records"].get(d_key, {"w": 0, "l": 0, "d": 0})
+        bcol = DIFF_COLORS[d_key]
+        pygame.draw.rect(WIN, (26, 34, 52), br, border_radius=12)
+        pygame.draw.rect(WIN, bcol, br, 2, border_radius=12)
+        WIN.blit(HEAD_FONT.render(f"{BOT_PROFILES[d_key]['name']} ({d_key.upper()})", True, bcol), (br.x + 16, br.y + 14))
+        WIN.blit(FONT.render(f"Wins: {rec['w']}   |   Losses: {rec['l']}   |   Draws: {rec['d']}", True, WHITE), (br.x + 16, br.y + 46))
+
+    # Recent Match History
+    WIN.blit(HEAD_FONT.render("RECENT MATCH HISTORY", True, WHITE), (main_rect.x + 22, main_rect.y + 316))
+    hist = player_profile.get("history", [])
+    if not hist:
+        WIN.blit(FONT.render("No completed matches yet. Finish a match in the ARENA tab to record stats!", True, MUTED), (main_rect.x + 22, main_rect.y + 356))
+    else:
+        for idx, row in enumerate(hist[:8]):
+            hr = pygame.Rect(main_rect.x + 22, main_rect.y + 350 + idx * 38, main_rect.width - 44, 32)
+            pygame.draw.rect(WIN, (24, 30, 46), hr, border_radius=8)
+            rcol = GREEN if row["result"] == "WIN" else (RED if row["result"] == "LOSS" else YELLOW)
+            WIN.blit(SMALL.render(row["time"], True, MUTED), (hr.x + 14, hr.y + 8))
+            WIN.blit(SUB_FONT.render(f"vs {row['bot']} ({row['difficulty']})", True, WHITE), (hr.x + 170, hr.y + 7))
+            WIN.blit(SUB_FONT.render(row["result"], True, rcol), (hr.x + 560, hr.y + 7))
+            WIN.blit(FONT.render(f"Final HP: {row['score']}", True, GOLD), (hr.x + 700, hr.y + 7))
+
+
+def draw_fx(shake_dx, shake_dy):
+    for sw in game_state.shockwaves:
+        alpha = max(0, min(255, int(200 * (sw.life / sw.max_life))))
+        s = pygame.Surface((int(sw.radius * 2 + 6), int(sw.radius * 2 + 6)), pygame.SRCALPHA)
+        pygame.draw.circle(s, (*sw.color, alpha), (int(sw.radius + 3), int(sw.radius + 3)), int(sw.radius), 3)
+        WIN.blit(s, (sw.x - sw.radius - 3 + shake_dx, sw.y - sw.radius - 3 + shake_dy))
+
     for p in game_state.particles:
-        pygame.draw.circle(WIN, p["color"], (int(p["x"]), int(p["y"])), p["size"])
-    
+        pygame.draw.circle(WIN, p["color"], (int(p["x"] + shake_dx), int(p["y"] + shake_dy)), p["size"])
+
+    for arrow in game_state.arrow_animations:
+        if arrow.elapsed < arrow.delay or not arrow.active:
+            continue
+        ax = arrow.current_x + shake_dx
+        ay = arrow.current_y + shake_dy
+        dx = arrow.current_x - arrow.prev_x
+        dy = arrow.current_y - arrow.prev_y
+        ang = math.atan2(dy, dx) if (abs(dx) + abs(dy) > 0.01) else 0.0
+        tail_x = ax - math.cos(ang) * 26
+        tail_y = ay - math.sin(ang) * 26
+        pygame.draw.line(WIN, arrow.color, (tail_x, tail_y), (ax, ay), 4)
+        # Arrowhead
+        tip = (ax + math.cos(ang) * 6, ay + math.sin(ang) * 6)
+        left = (ax - math.cos(ang - 0.5) * 8, ay - math.sin(ang - 0.5) * 8)
+        right = (ax - math.cos(ang + 0.5) * 8, ay - math.sin(ang + 0.5) * 8)
+        pygame.draw.polygon(WIN, WHITE, [tip, left, right])
+
     for t in game_state.float_texts:
-        alpha = max(0, min(255, int(255 * (t["life"] / 1.4))))
+        alpha = max(0, min(255, int(255 * (t["life"] / 1.3))))
         surf = BIG.render(t["text"], True, t["color"])
         surf.set_alpha(alpha)
-        WIN.blit(surf, (int(t["x"]) - surf.get_width()//2, int(t["y"])))
-    
-    # Draw arrow animations
-    for arrow in game_state.arrow_animations:
-        if arrow.active:
-            # Draw arrow as a line with arrowhead
-            start_pos = (int(arrow.current_x), int(arrow.current_y))
-            # Simple arrow representation
-            pygame.draw.circle(WIN, arrow.color, start_pos, 8)
-            # Arrow trail effect
-            trail_length = 20
-            trail_x = arrow.current_x - trail_length * math.cos(arrow.progress * math.pi)
-            trail_y = arrow.current_y - trail_length * math.sin(arrow.progress * math.pi)
-            pygame.draw.line(WIN, arrow.color, (int(trail_x), int(trail_y)), start_pos, 3)
+        WIN.blit(surf, (int(t["x"] + shake_dx) - surf.get_width() // 2, int(t["y"] + shake_dy)))
 
-def draw_battle_area():
-    """Draw the central battle area with animations and detailed info"""
-    pygame.draw.rect(WIN, DARK_BG, BATTLE_PANEL, border_radius=15)
-    pygame.draw.rect(WIN, ACCENT, BATTLE_PANEL, 3, border_radius=15)
-    
-    # Battle area title
-    title = HEAD_FONT.render("BATTLE ARENA", True, WHITE)
-    WIN.blit(title, (BATTLE_PANEL.centerx - title.get_width()//2, BATTLE_PANEL.y + 10))
-    
-    if game_state.phase == "animating":
-        # Show animation progress
-        progress = game_state.animation_timer / game_state.animation_duration
-        progress_text = FONT.render(f"Clash in progress... {progress*100:.0f}%", True, YELLOW)
-        WIN.blit(progress_text, (BATTLE_PANEL.centerx - progress_text.get_width()//2, BATTLE_PANEL.centery - 20))
-        
-        # Draw collision point
-        collision_x = BATTLE_PANEL.centerx
-        collision_y = BATTLE_PANEL.centery
-        pygame.draw.circle(WIN, WHITE, (collision_x, collision_y), 12)
-        pygame.draw.circle(WIN, YELLOW, (collision_x, collision_y), 8)
-    
-    elif game_state.phase == "round_resolved" and game_state.current_round_data:
-        # Show round results with more detail
-        data = game_state.current_round_data
-        y_pos = BATTLE_PANEL.y + 40
-        
-        result_text = ""
-        result_color = WHITE
-        
-        if data['winner'] == "Player":
-            result_text = "PLAYER WINS!"
-            result_color = GREEN
-        elif data['winner'] == "AI":
-            result_text = "AI WINS!"
-            result_color = RED
-        else:
-            result_text = "ROUND TIED!"
-            result_color = YELLOW
-        
-        result_surface = BIG.render(result_text, True, result_color)
-        WIN.blit(result_surface, (BATTLE_PANEL.centerx - result_surface.get_width()//2, y_pos))
-        y_pos += 30
-
-         # Add base damages (new lines here)
-        base_text = f"Player Base: {data.get('player_base', 0):.0f} | AI Base: {data.get('ai_base', 0):.0f}"
-        base_surface = FONT.render(base_text, True, WHITE)
-        WIN.blit(base_surface, (BATTLE_PANEL.centerx - base_surface.get_width()//2, y_pos))
-        y_pos += 25  # Space for next content
-            
-        # Show power comparison
-        power_text = f"Player: {data['player_power']:.1f} vs AI: {data['ai_power']:.1f}"
-        power_surface = FONT.render(power_text, True, WHITE)
-        WIN.blit(power_surface, (BATTLE_PANEL.centerx - power_surface.get_width()//2, y_pos))
-        y_pos += 25
-        
-        # Show damage dealt
-        if data['damage_to_ai'] > 0:
-            dmg_text = f"AI takes {int(data['damage_to_ai'])} damage"
-            dmg_surface = FONT.render(dmg_text, True, GREEN)
-            WIN.blit(dmg_surface, (BATTLE_PANEL.centerx - dmg_surface.get_width()//2, y_pos))
-        elif data['damage_to_player'] > 0:
-            dmg_text = f"Player takes {int(data['damage_to_player'])} damage"
-            dmg_surface = FONT.render(dmg_text, True, RED)
-            WIN.blit(dmg_surface, (BATTLE_PANEL.centerx - dmg_surface.get_width()//2, y_pos))
-
-        
-        max_lines = 10  # Limit to fit in battle panel
-        start_idx = max(0, len(game_state.round_logs) - max_lines)
-        for i in range(start_idx, len(game_state.round_logs)):
-            if y_pos + 18 <= BATTLE_PANEL.bottom:  # Clamp to panel
-                text, color = game_state.round_logs[i]
-                lbl = SMALL.render(text, True, color)
-                WIN.blit(lbl, (BATTLE_PANEL.x + 15, y_pos))
-                y_pos += 18
-        
-    
-    else:
-        # Show game instructions
-        inst_text = "Select 3 arrows and commit to battle!"
-        inst_surface = FONT.render(inst_text, True, WHITE)
-        WIN.blit(inst_surface, (BATTLE_PANEL.centerx - inst_surface.get_width()//2, BATTLE_PANEL.centery - 10))
-
-def draw_ai_prediction():
-    """Draw AI prediction information"""
-    if game_state.ai_prediction_display:
-        pred_x = AI_PANEL.x + 20
-        pred_y = AI_PANEL.y + 100
-        
-        # AI prediction panel
-        pred_rect = pygame.Rect(pred_x, pred_y, AI_PANEL.width - 40, 80)
-        pygame.draw.rect(WIN, (30, 40, 50), pred_rect, border_radius=8)
-        pygame.draw.rect(WIN, (50, 70, 100), pred_rect, 2, border_radius=8)
-        
-        pred_title = SMALL.render("AI PREDICTION", True, YELLOW)
-        WIN.blit(pred_title, (pred_x + 10, pred_y + 5))
-        
-        pred_text = SMALL.render(game_state.ai_prediction_display, True, WHITE)
-        WIN.blit(pred_text, (pred_x + 10, pred_y + 25))
-
-# Buttons
-
-# Adjust buttons
-
-
-# Log scroll buttons
-LOG_SCROLL_UP = pygame.Rect(LOG_PANEL.x + LOG_PANEL.width - 50, LOG_PANEL.y + 30, 30, 25)
-LOG_SCROLL_DOWN = pygame.Rect(LOG_PANEL.x + LOG_PANEL.width - 50, LOG_PANEL.y + LOG_PANEL.height - 30, 30, 25)
 
 running = True
 while running:
-    dt = CLOCK.tick(FPS) / 1000.0  # Delta time in seconds
-    
+    dt = CLOCK.tick(FPS) / 1000.0
+
     for ev in pygame.event.get():
         if ev.type == pygame.QUIT:
             running = False
             break
-        
+
         if ev.type == pygame.KEYDOWN:
             if ev.key == pygame.K_ESCAPE:
                 running = False
                 break
             elif ev.key == pygame.K_r:
-                player_hp, ai_hp, player_deck, ai_deck, match_pool = reset_match()
-                game_state.selected_player_idxs.clear()
-                round_no = 1
-                game_state.round_logs.clear()
-                game_state.all_rounds.clear()
-                game_state.phase = "player_pick"
-        
-        # Mouse wheel scrolling for logs
-        if ev.type == pygame.MOUSEWHEEL:
-            if LOG_PANEL.collidepoint(pygame.mouse.get_pos()):
-                game_state.log_scroll = max(0, min(game_state.log_scroll + ev.y, len(game_state.round_logs) - 20))
-        
+                do_reset()
+
         if ev.type == pygame.MOUSEMOTION and game_state.phase == "player_pick":
-            # track hover index for inventory
             mx, my = ev.pos
             game_state.hover_idx = -1
-            visible_inv = player_deck[scroll_offset:scroll_offset + ARROWS_PER_PAGE]
-            for idx, _name in enumerate(visible_inv):
-                col = idx % 5
-                row = idx // 5
-                x = INV_START_X + col * (INV_W + GAP_X)
-                y = INV_START_Y + row * (INV_H + GAP_Y)
-                r = pygame.Rect(x, y, INV_W, INV_H)
+            start_x, start_y = PLAYER_PANEL.x + 15, PLAYER_PANEL.y + 54
+            for idx in range(min(15, len(player_deck))):
+                col, row = idx % 5, idx // 5
+                r = pygame.Rect(start_x + col * (CARD_W + GAP_X), start_y + row * (CARD_H + GAP_Y), CARD_W, CARD_H)
                 if r.collidepoint((mx, my)):
-                    game_state.hover_idx = scroll_offset + idx
+                    game_state.hover_idx = idx
                     break
-        
-        if ev.type == pygame.MOUSEBUTTONDOWN:
+
+        if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
             mx, my = ev.pos
-            
-            if game_state.phase == "player_pick":
-                visible_inv = player_deck[scroll_offset:scroll_offset + ARROWS_PER_PAGE]
-                for idx, name in enumerate(visible_inv):
-                    col = idx % 5
-                    row = idx // 5
-                    x = INV_START_X + col * (INV_W + GAP_X)
-                    y = INV_START_Y + row * (INV_H + GAP_Y)
-                    r = pygame.Rect(x, y, INV_W, INV_H)
+
+            # Tab navigation clicks
+            tab_clicked = False
+            for t_key, t_rect in TAB_BTNS.items():
+                if t_rect.collidepoint((mx, my)):
+                    game_state.active_tab = t_key
+                    tab_clicked = True
+                    break
+            if tab_clicked:
+                continue
+
+            # Difficulty selector
+            switched = False
+            for d_key, d_rect in DIFF_BTNS.items():
+                if d_rect.collidepoint((mx, my)):
+                    agent.set_difficulty(d_key)
+                    do_reset()
+                    game_state.active_tab = "arena"
+                    switched = True
+                    break
+            if switched:
+                continue
+
+            if BGM_BTN.collidepoint((mx, my)):
+                if pygame.mixer.get_init():
+                    if BGM_ENABLED:
+                        pygame.mixer.music.pause()
+                        BGM_ENABLED = False
+                    else:
+                        pygame.mixer.music.unpause()
+                        BGM_ENABLED = True
+                continue
+
+            if RESET_BTN.collidepoint((mx, my)):
+                do_reset()
+                continue
+
+            if game_state.active_tab == "armory":
+                for f_name, f_rect in get_armory_filter_rects().items():
+                    if f_rect.collidepoint((mx, my)):
+                        game_state.armory_filter = f_name
+                        filtered = get_armory_filtered()
+                        if filtered and game_state.armory_selected not in filtered:
+                            game_state.armory_selected = filtered[0]
+                        break
+                filtered = get_armory_filtered()
+                gx0, gy0, cw, ch, gx, gy = 36, 190, 114, 76, 10, 8
+                for idx, name in enumerate(filtered[:36]):
+                    r = pygame.Rect(gx0 + (idx % 6) * (cw + gx), gy0 + (idx // 6) * (ch + gy), cw, ch)
                     if r.collidepoint((mx, my)):
-                        global_idx = scroll_offset + idx
-                        if global_idx in game_state.selected_player_idxs:
-                            game_state.selected_player_idxs.remove(global_idx)
-                            add_round_log(f"Deselected: {player_deck[global_idx]}")
+                        game_state.armory_selected = name
+                        break
+                continue
+
+            if game_state.active_tab != "arena":
+                continue
+
+            if game_state.phase == "player_pick":
+                start_x, start_y = PLAYER_PANEL.x + 15, PLAYER_PANEL.y + 54
+                for idx in range(min(15, len(player_deck))):
+                    col, row = idx % 5, idx // 5
+                    r = pygame.Rect(start_x + col * (CARD_W + GAP_X), start_y + row * (CARD_H + GAP_Y), CARD_W, CARD_H)
+                    if r.collidepoint((mx, my)):
+                        if idx in game_state.selected_player_idxs:
+                            game_state.selected_player_idxs.remove(idx)
+                            game_state.status_line = f"Removed {player_deck[idx]}."
+                        elif len(game_state.selected_player_idxs) < 3:
+                            game_state.selected_player_idxs.append(idx)
+                            game_state.status_line = f"Locked {player_deck[idx]} ({len(game_state.selected_player_idxs)}/3)."
                         else:
-                            if len(game_state.selected_player_idxs) < 3:
-                                game_state.selected_player_idxs.append(global_idx)
-                                add_round_log(f"Selected: {player_deck[global_idx]}")
-                            else:
-                                add_round_log("Select only 3 arrows to commit this round.", YELLOW)
-                
-                if NEXT_BTN.collidepoint((mx, my)):
-                    if len(game_state.selected_player_idxs) != 3:
-                        add_round_log("You must select exactly 3 arrows before committing.", YELLOW)
-                
-                # Log scroll button clicks
-                if LOG_SCROLL_UP.collidepoint((mx, my)) and game_state.log_scroll > 0:
-                    game_state.log_scroll = max(0, game_state.log_scroll - 5)
-                elif LOG_SCROLL_DOWN.collidepoint((mx, my)) and game_state.log_scroll < len(game_state.round_logs) - 20:
-                    game_state.log_scroll = min(len(game_state.round_logs) - 20, game_state.log_scroll + 5)
-                
-                if NEXT_BTN.collidepoint((mx, my)) and len(game_state.selected_player_idxs) == 3:
-                    # Prepare player choice
+                            game_state.status_line = "3 arrows already locked — click COMMIT VOLLEY or deselect one."
+                        break
+
+                if COMMIT_BTN.collidepoint((mx, my)) and len(game_state.selected_player_idxs) == 3:
                     player_choice = [player_deck[i] for i in game_state.selected_player_idxs]
-                    add_round_log(f"Round {round_no} — Player committed: {', '.join(player_choice)}", GREEN)
-                    
-                    # AI prediction and choice
                     predicted_proba = agent.predict_player_probs(player_deck)
                     ai_choice = agent.pick_ai_combo(ai_deck, player_deck, player_probs=predicted_proba)
-                    
-                    # Display AI prediction
-                    if agent.model is not None:
-                        game_state.ai_prediction_display = f"Using trained ML model for prediction"
-                        model_status = "TRAINED MODEL"
-                    else:
-                        game_state.ai_prediction_display = f"Using heuristic prediction (no model trained)"
-                        model_status = "HEURISTIC"
-                    
-                    # Add AI model details to log (condensed)
-                    add_round_log(f"AI Analysis: {model_status} | Deck: {len(player_deck)} arrows | Confidence: {max(predicted_proba):.2f}", YELLOW)
-                    
-                    add_round_log(f"AI committed: {', '.join(ai_choice)}", RED)
-                    
-                    # Resolve round
+
                     details = resolve_round(player_choice, ai_choice, debug=True)
                     game_state.current_round_data = details
-                    
-                    # Add detailed calculations to log for teaching
-                    add_round_log("=" * 50, WHITE)
-                    add_round_log("DETAILED BATTLE CALCULATIONS:", YELLOW)
-                    add_round_log("=" * 50, WHITE)
-                    
-                    # Player combo analysis - ensure we have the debug data
-                    add_round_log(f"PLAYER COMBO: {', '.join(player_choice)}", GREEN)
-                    player_base = details.get('player_base', 0)
-                    player_syn = details.get('player_syn', 1.0)
-                    player_elem_eff = details.get('player_elem_eff', 1.0)
-                    player_power = details['player_power']
-                    
-                    add_round_log(f"  Base Damage: {player_base:.0f}", WHITE)
-                    add_round_log(f"  Synergy Multiplier: {player_syn:.2f}x", WHITE)
-                    add_round_log(f"  Element Effectiveness: {player_elem_eff:.2f}x", WHITE)
-                    add_round_log(f"  Calculation: {player_base:.0f} × {player_syn:.2f} × {player_elem_eff:.2f} = {player_power:.1f}", GREEN)
-                    add_round_log(f"  Final Power: {player_power:.1f}", GREEN)
-                    
-                    # AI combo analysis - ensure we have the debug data
-                    add_round_log(f"AI COMBO: {', '.join(ai_choice)}", RED)
-                    ai_base = details.get('ai_base', 0)
-                    ai_syn = details.get('ai_syn', 1.0)
-                    ai_elem_eff = details.get('ai_elem_eff', 1.0)
-                    ai_power = details['ai_power']
-                    
-                    add_round_log(f"  Base Damage: {ai_base:.0f}", WHITE)
-                    add_round_log(f"  Synergy Multiplier: {ai_syn:.2f}x", WHITE)
-                    add_round_log(f"  Element Effectiveness: {ai_elem_eff:.2f}x", WHITE)
-                    add_round_log(f"  Calculation: {ai_base:.0f} × {ai_syn:.2f} × {ai_elem_eff:.2f} = {ai_power:.1f}", RED)
-                    add_round_log(f"  Final Power: {ai_power:.1f}", RED)
-                    
-                    # Power comparison
-                    power_diff = abs(player_power - ai_power)
-                    add_round_log(f"Power Difference: {power_diff:.1f}", YELLOW)
-                    add_round_log(f"SUMMARY: Player {player_power:.1f} vs AI {ai_power:.1f}", YELLOW)
-                    
-                    # Explain synergy and effectiveness
-                    add_round_log("SYNERGY EXPLANATION:", YELLOW)
-                    player_elems = [WEAPON_MAP[name]['Element'] for name in player_choice]
-                    ai_elems = [WEAPON_MAP[name]['Element'] for name in ai_choice]
-                    add_round_log(f"  Player elements: {', '.join(player_elems)}", WHITE)
-                    add_round_log(f"  AI elements: {', '.join(ai_elems)}", WHITE)
-                    
-                    # Explain synergy types (using already extracted variables)
-                    
-                    if player_syn >= 2.0:
-                        add_round_log(f"  Player: MONO-ELEMENT COMBO ({player_syn:.1f}x)", GREEN)
-                    elif player_syn >= 1.8:
-                        add_round_log(f"  Player: PERFECT SYNERGY CHAIN ({player_syn:.1f}x)", GREEN)
-                    elif player_syn >= 1.4:
-                        add_round_log(f"  Player: PARTIAL SYNERGY ({player_syn:.1f}x)", GREEN)
-                    elif player_syn >= 1.3:
-                        add_round_log(f"  Player: FOCUS COMBO ({player_syn:.1f}x)", GREEN)
-                    elif player_syn <= 0.6:
-                        add_round_log(f"  Player: ELEMENTAL CLASH ({player_syn:.1f}x)", RED)
-                    
-                    if ai_syn >= 2.0:
-                        add_round_log(f"  AI: MONO-ELEMENT COMBO ({ai_syn:.1f}x)", RED)
-                    elif ai_syn >= 1.8:
-                        add_round_log(f"  AI: PERFECT SYNERGY CHAIN ({ai_syn:.1f}x)", RED)
-                    elif ai_syn >= 1.4:
-                        add_round_log(f"  AI: PARTIAL SYNERGY ({ai_syn:.1f}x)", RED)
-                    elif ai_syn >= 1.3:
-                        add_round_log(f"  AI: FOCUS COMBO ({ai_syn:.1f}x)", RED)
-                    elif ai_syn <= 0.6:
-                        add_round_log(f"  AI: ELEMENTAL CLASH ({ai_syn:.1f}x)", GREEN)
-                    
-                    add_round_log("ELEMENT EFFECTIVENESS:", YELLOW)
-                    add_round_log(f"  Player vs AI effectiveness: {details.get('player_elem_eff', 1.0):.2f}x", WHITE)
-                    add_round_log(f"  AI vs Player effectiveness: {details.get('ai_elem_eff', 1.0):.2f}x", WHITE)
-                    
-                    add_round_log("=" * 50, WHITE)
-                    
-                    # Start animation phase
                     game_state.phase = "animating"
-                    game_state.animation_timer = 0
-                    
-                    # Create arrow animations
-                    battle_center_x = BATTLE_PANEL.centerx
-                    battle_center_y = BATTLE_PANEL.centery
-                    
-                    # Player arrows (from left)
+                    game_state.animation_timer = 0.0
+                    game_state.clash_triggered = False
+
+                    cx, cy = ARENA_RECT.centerx, ARENA_RECT.centery - 8
+                    p_start_x, p_start_y = ARENA_RECT.x + 135, ARENA_RECT.centery - 6
+                    a_start_x, a_start_y = ARENA_RECT.right - 135, ARENA_RECT.centery - 6
+
                     for i, arrow_name in enumerate(player_choice):
                         elem = WEAPON_MAP[arrow_name]["Element"]
-                        color = get_element_color(elem)
-                        start_x = PLAYER_PANEL.centerx
-                        start_y = PLAYER_PANEL.y + 50 + i * 20
                         game_state.arrow_animations.append(
-                            ArrowAnimation(start_x, start_y, battle_center_x, battle_center_y, color, elem)
-                            )
-                        
-                        # AI arrows (from right)
-                        for i, arrow_name in enumerate(ai_choice):
-                            elem = WEAPON_MAP[arrow_name]["Element"]
-                            color = get_element_color(elem)
-                            start_x = AI_PANEL.centerx
-                            start_y = AI_PANEL.y + 50 + i * 20
-                            game_state.arrow_animations.append(
-                                ArrowAnimation(start_x, start_y, battle_center_x, battle_center_y, color, elem)
-                            )
-                
-                if RESET_BTN.collidepoint((mx, my)):
-                    player_hp, ai_hp, player_deck, ai_deck, match_pool = reset_match()
-                    game_state.selected_player_idxs.clear()
-                    round_no = 1
-                    game_state.round_logs.clear()
-                    game_state.all_rounds.clear()
-                    game_state.phase = "player_pick"
-            
+                            ArrowAnimation(p_start_x, p_start_y + (i - 1) * 12, cx, cy + (i - 1) * 10, get_element_color(elem), elem, delay=0.25 + i * 0.14)
+                        )
+                    for i, arrow_name in enumerate(ai_choice):
+                        elem = WEAPON_MAP[arrow_name]["Element"]
+                        game_state.arrow_animations.append(
+                            ArrowAnimation(a_start_x, a_start_y + (i - 1) * 12, cx, cy + (i - 1) * 10, get_element_color(elem), elem, delay=0.25 + i * 0.14)
+                        )
+
             elif game_state.phase == "round_resolved":
-                if NEXT_BTN.collidepoint((mx, my)):
-                    # End conditions
+                if COMMIT_BTN.collidepoint((mx, my)):
                     if player_hp <= 0 or ai_hp <= 0 or len(player_deck) < 3 or round_no >= MAX_ROUNDS:
+                        record_match_to_profile(player_hp, ai_hp)
                         game_state.phase = "game_over"
                     else:
                         round_no += 1
-                        clear_round()
+                        game_state.selected_player_idxs.clear()
+                        game_state.current_round_data = {}
+                        game_state.status_line = f"Round {round_no} — pick 3 arrows from your remaining {len(player_deck)}."
                         game_state.phase = "player_pick"
-                        game_state.ai_prediction_display = ""
-                
-                if RESET_BTN.collidepoint((mx, my)):
-                    player_hp, ai_hp, player_deck, ai_deck, match_pool = reset_match()
-                    game_state.selected_player_idxs.clear()
-                    round_no = 1
-                    game_state.round_logs.clear()
-                    game_state.all_rounds.clear()
-                    game_state.phase = "player_pick"
-            
+
             elif game_state.phase == "game_over":
-                if RESET_BTN.collidepoint((mx, my)):
-                    player_hp, ai_hp, player_deck, ai_deck, match_pool = reset_match()
-                    game_state.selected_player_idxs.clear()
-                    round_no = 1
-                    game_state.round_logs.clear()
-                    game_state.all_rounds.clear()
-                    game_state.phase = "player_pick"
-        
-        if ev.type == pygame.MOUSEWHEEL:
-            if game_state.phase == "player_pick":
-                if ev.y > 0 and scroll_offset > 0:
-                    scroll_offset = max(0, scroll_offset - ARROWS_PER_PAGE)
-                elif ev.y < 0 and scroll_offset + ARROWS_PER_PAGE < len(player_deck):
-                    scroll_offset = min(max(0, len(player_deck) - ARROWS_PER_PAGE), scroll_offset + ARROWS_PER_PAGE)
-            # Log scrolling
-            if LOG_PANEL.collidepoint(pygame.mouse.get_pos()):
-                game_state.log_scroll = max(0, min(game_state.log_scroll + ev.y, len(game_state.round_logs) - 20))
-    
-    # Update game state
+                if PLAY_AGAIN_BTN.collidepoint((mx, my)):
+                    do_reset()
+
+    # Update animation & round resolution
     if game_state.phase == "animating":
         game_state.animation_timer += dt
+        if game_state.animation_timer >= 1.35 and not game_state.clash_triggered:
+            game_state.clash_triggered = True
+            game_state.shake_timer = 0.28
+            cx, cy = ARENA_RECT.centerx, ARENA_RECT.centery - 8
+            game_state.shockwaves.append(Shockwave(cx, cy, GOLD, max_radius=130))
+            spawn_particles(cx, cy, GOLD, count=36, speed=4.8)
+
         if game_state.animation_timer >= game_state.animation_duration:
-            # Animation complete, apply damage and show results
             details = game_state.current_round_data
-            if details['winner'] == "Player":
-                dmg = int(details['damage_to_ai'])
+            if details["winner"] == "Player":
+                dmg = int(details["damage_to_ai"])
+                prev_ai = ai_hp
                 ai_hp = max(0, ai_hp - dmg)
-                add_round_log(f"Result: Player stronger → AI -{dmg} HP", GREEN)
-                add_float_text(AI_PANEL.centerx, AI_PANEL.centery, f"-{dmg}", RED)
-            elif details['winner'] == "AI":
-                dmg = int(details['damage_to_player'])
+                game_state.hp_animations["ai"] = HPAnimation(ai_hp, prev_ai, duration=0.75)
+                game_state.ai_flash = 0.35
+                game_state.shockwaves.append(Shockwave(ARENA_RECT.right - 115, ARENA_RECT.centery - 6, GREEN, max_radius=90))
+                add_float_text(ARENA_RECT.right - 115, ARENA_RECT.centery - 50, f"-{dmg}", RED)
+            elif details["winner"] == "AI":
+                dmg = int(details["damage_to_player"])
+                prev_pl = player_hp
                 player_hp = max(0, player_hp - dmg)
-                add_round_log(f"Result: AI stronger → Player -{dmg} HP", RED)
-                add_float_text(PLAYER_PANEL.centerx, PLAYER_PANEL.centery, f"-{dmg}", RED)
+                game_state.hp_animations["player"] = HPAnimation(player_hp, prev_pl, duration=0.75)
+                game_state.player_flash = 0.35
+                game_state.shockwaves.append(Shockwave(ARENA_RECT.x + 115, ARENA_RECT.centery - 6, RED, max_radius=90))
+                add_float_text(ARENA_RECT.x + 115, ARENA_RECT.centery - 50, f"-{dmg}", RED)
             else:
-                add_round_log("Result: Tie — no HP change", YELLOW)
-            
-            # Remove used arrows
-            for w in details['player_combo']:
+                add_float_text(ARENA_RECT.centerx, ARENA_RECT.centery - 40, "TIE!", YELLOW)
+
+            if details.get("player_heal", 0) > 0:
+                player_hp = min(200, player_hp + int(details["player_heal"]))
+                add_float_text(ARENA_RECT.x + 115, ARENA_RECT.centery - 78, f"+{int(details['player_heal'])} HP", GREEN)
+            if details.get("ai_heal", 0) > 0:
+                ai_hp = min(200, ai_hp + int(details["ai_heal"]))
+                add_float_text(ARENA_RECT.right - 115, ARENA_RECT.centery - 78, f"+{int(details['ai_heal'])} HP", GREEN)
+
+            remaining_before_pick = player_deck.copy()
+            # Track profile stats for player's chosen combo
+            if details["player_power"] > player_profile.get("best_round_power", 0.0):
+                player_profile["best_round_power"] = round(float(details["player_power"]), 1)
+            for w in details["player_combo"]:
+                el = WEAPON_MAP[w]["Element"]
+                player_profile["element_usage"][el] = player_profile["element_usage"].get(el, 0) + 1
+            save_profile(player_profile)
+
+            for w in details["player_combo"]:
                 if w in player_deck:
                     player_deck.remove(w)
-            for w in details['ai_combo']:
+            for w in details["ai_combo"]:
                 if w in ai_deck:
                     ai_deck.remove(w)
-            
-            # Save logs
-            save_human_log(match_id, round_no, match_pool, details['player_combo'], details['ai_combo'], player_hp, ai_hp)
-            
-            # Clamp scroll offset
-            if scroll_offset + ARROWS_PER_PAGE > len(player_deck):
-                scroll_offset = max(0, len(player_deck) - ARROWS_PER_PAGE)
-            
+
+            save_human_log(match_id, round_no, remaining_before_pick, details["player_combo"], details["ai_combo"], player_hp, ai_hp)
             game_state.phase = "round_resolved"
-    
-    # Update effects
-    update_fx(dt)
-    
-    # DRAWING
-    WIN.fill(BG)
-    
-    # Draw main panels
-    draw_panel(PLAYER_PANEL, "PLAYER", f"Select 3 arrows ({len(game_state.selected_player_idxs)}/3)")
-    draw_panel(AI_PANEL, "AI OPPONENT", "Hidden strategy")
-    draw_panel(LOG_PANEL, "BATTLE LOG", f"Round {round_no} - {len(game_state.all_rounds)} rounds completed")
-    
-    # Draw HP bars
-    draw_hp(PLAYER_PANEL.x + 150, PLAYER_PANEL.y + 8, player_hp, 300, 24, "Player HP")  # In header, right of title
-    draw_hp(AI_PANEL.x + 150, AI_PANEL.y + 8, ai_hp, 300, 24, "AI HP")
-    
-    # Draw inventory (only in player panel)
-    if game_state.phase == "player_pick":
-        render_inventory(player_deck, game_state.selected_player_idxs)
-    
-    # Draw battle area
-    draw_battle_area()
-    
-    # Draw AI prediction
-    draw_ai_prediction()
-    
-    # Draw buttons
-    mx, my = pygame.mouse.get_pos()
-    next_hover = NEXT_BTN.collidepoint((mx, my))
-    next_enabled = (game_state.phase == "player_pick" and len(game_state.selected_player_idxs) == 3) or game_state.phase == "round_resolved"
-    
-    if game_state.phase == "player_pick":
-        button_text = "COMMIT ROUND"
-    elif game_state.phase == "round_resolved":
-        button_text = "NEXT ROUND"
+
+    # Smooth HP interpolation
+    if game_state.hp_animations.get("player") and game_state.hp_animations["player"].active:
+        game_state.display_player_hp = game_state.hp_animations["player"].update(dt)
     else:
-        button_text = "COMMIT"
-    
-    draw_button(NEXT_BTN, button_text, hover=next_hover, enabled=next_enabled)
-    
-    # Draw reset button
-    reset_hover = RESET_BTN.collidepoint((mx, my))
-    draw_button(RESET_BTN, "RESET", hover=reset_hover)
-    
-    # Draw log scroll buttons
-    up_hover = LOG_SCROLL_UP.collidepoint((mx, my))
-    down_hover = LOG_SCROLL_DOWN.collidepoint((mx, my))
-    draw_button(LOG_SCROLL_UP, "↑", hover=up_hover, enabled=game_state.log_scroll > 0)
-    draw_button(LOG_SCROLL_DOWN, "↓", hover=down_hover, enabled=game_state.log_scroll < len(game_state.round_logs) - 20)
-    
-    # Draw scrollable logs
-    y = LOG_PANEL.y + 60
-    max_lines = min(20, len(game_state.round_logs))  # Show up to 20 lines
-    start_idx = max(0, len(game_state.round_logs) - max_lines - game_state.log_scroll)
-    end_idx = len(game_state.round_logs) - game_state.log_scroll
-    
-    for i in range(start_idx, end_idx):
-        if i >= 0 and i < len(game_state.round_logs):
-            text, color = game_state.round_logs[i]
-            lbl = SMALL.render(text, True, color)
-            if y + lbl.get_height() <= LOG_PANEL.bottom:
-                WIN.blit(lbl, (LOG_PANEL.x + 15, y))
-    
-    # Draw effects
-    draw_fx()
-    
-    # Game over overlay
-    if game_state.phase == "game_over" or player_hp <= 0 or ai_hp <= 0 or round_no > MAX_ROUNDS:
-        overlay = pygame.Surface((WIDTH, HEIGHT))
-        overlay.set_alpha(220)
-        overlay.fill((10, 10, 12))
+        game_state.display_player_hp = float(player_hp)
+
+    if game_state.hp_animations.get("ai") and game_state.hp_animations["ai"].active:
+        game_state.display_ai_hp = game_state.hp_animations["ai"].update(dt)
+    else:
+        game_state.display_ai_hp = float(ai_hp)
+
+    update_fx(dt)
+
+    shake_dx = random.randint(-5, 5) if game_state.shake_timer > 0 else 0
+    shake_dy = random.randint(-5, 5) if game_state.shake_timer > 0 else 0
+
+    # RENDER
+    WIN.blit(BACKDROP, (0, 0))
+
+    # Top Bar
+    pygame.draw.rect(WIN, PANEL_BG, TOP_BAR, border_radius=12)
+    pygame.draw.rect(WIN, PANEL_BORDER, TOP_BAR, 2, border_radius=12)
+    WIN.blit(TITLE_FONT.render("ARCHERY ARENA", True, WHITE), (TOP_BAR.x + 16, TOP_BAR.y + 9))
+
+    mx, my = pygame.mouse.get_pos()
+    for t_key in TAB_ORDER:
+        t_rect = TAB_BTNS[t_key]
+        draw_button(
+            t_rect,
+            "POWERS" if t_key == "armory" else t_key.upper(),
+            hover=t_rect.collidepoint((mx, my)),
+            active=(game_state.active_tab == t_key),
+            accent=GOLD if t_key == "armory" else ACCENT,
+        )
+
+    round_pill = SUB_FONT.render(f"R{round_no}/{MAX_ROUNDS}", True, GOLD)
+    WIN.blit(round_pill, (TOP_BAR.x + 562, TOP_BAR.y + 14))
+
+    for d_key in DIFF_ORDER:
+        d_rect = DIFF_BTNS[d_key]
+        draw_button(
+            d_rect,
+            f"{d_key.title()}: {BOT_PROFILES[d_key]['name'].split()[-1]}",
+            hover=d_rect.collidepoint((mx, my)),
+            active=(agent.difficulty == d_key),
+            accent=DIFF_COLORS[d_key],
+        )
+    draw_button(BGM_BTN, "BGM: ON" if BGM_ENABLED else "BGM: OFF", hover=BGM_BTN.collidepoint((mx, my)), active=BGM_ENABLED, accent=GOLD)
+    draw_button(RESET_BTN, "RESET", hover=RESET_BTN.collidepoint((mx, my)), accent=RED)
+
+    if game_state.active_tab == "armory":
+        draw_armory_tab(dt)
+        pygame.display.flip()
+        continue
+    elif game_state.active_tab == "profile":
+        draw_profile_tab()
+        pygame.display.flip()
+        continue
+
+    # Arena + Decks
+    draw_battle_arena(shake_dx, shake_dy)
+
+    draw_panel(PLAYER_PANEL, "YOUR QUIVER", f"{len(player_deck)} arrows left  •  {len(game_state.selected_player_idxs)}/3 locked", accent=ACCENT)
+    render_player_deck()
+
+    draw_panel(AI_PANEL, f"{agent.bot_name.upper()}'S QUIVER", f"{len(ai_deck)} arrows left  •  {agent.difficulty.upper()} AI", accent=DIFF_COLORS[agent.difficulty])
+    render_ai_deck()
+
+    # Main Action Button
+    if game_state.phase == "player_pick":
+        draw_button(COMMIT_BTN, "COMMIT VOLLEY", hover=COMMIT_BTN.collidepoint((mx, my)), enabled=(len(game_state.selected_player_idxs) == 3), active=(len(game_state.selected_player_idxs) == 3), accent=GREEN)
+    elif game_state.phase == "round_resolved":
+        draw_button(COMMIT_BTN, "NEXT ROUND", hover=COMMIT_BTN.collidepoint((mx, my)), enabled=True, active=True, accent=ACCENT)
+    elif game_state.phase == "animating":
+        draw_button(COMMIT_BTN, "CLASHING...", enabled=False)
+
+    draw_fx(shake_dx, shake_dy)
+
+    # Game Over Modal
+    if game_state.phase == "game_over":
+        overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+        overlay.fill((8, 10, 18, 205))
         WIN.blit(overlay, (0, 0))
-        
-        if player_hp > ai_hp:
-            res = HUGE.render("PLAYER WINS!", True, GREEN)
-        elif ai_hp > player_hp:
-            res = HUGE.render("AI WINS!", True, RED)
-        else:
-            res = HUGE.render("GAME OVER - DRAW", True, WHITE)
-        
-        WIN.blit(res, (WIDTH // 2 - res.get_width() // 2, HEIGHT // 2 - 60))
-        sub = FONT.render("Press RESET or R to restart.", True, WHITE)
-        WIN.blit(sub, (WIDTH // 2 - sub.get_width() // 2, HEIGHT // 2 + 20))
-    
+
+        modal = pygame.Rect(WIDTH // 2 - 260, HEIGHT // 2 - 135, 520, 270)
+        pygame.draw.rect(WIN, PANEL_BG, modal, border_radius=18)
+        res_col = GREEN if player_hp > ai_hp else (RED if ai_hp > player_hp else YELLOW)
+        pygame.draw.rect(WIN, res_col, modal, 3, border_radius=18)
+
+        res_txt = "VICTORY!" if player_hp > ai_hp else ("DEFEAT!" if ai_hp > player_hp else "DRAW!")
+        r_surf = HUGE.render(res_txt, True, res_col)
+        WIN.blit(r_surf, (modal.centerx - r_surf.get_width() // 2, modal.y + 34))
+
+        score_s = BIG.render(f"You: {player_hp} HP   vs   {agent.bot_name}: {ai_hp} HP", True, WHITE)
+        WIN.blit(score_s, (modal.centerx - score_s.get_width() // 2, modal.y + 108))
+
+        draw_button(PLAY_AGAIN_BTN, "PLAY AGAIN", hover=PLAY_AGAIN_BTN.collidepoint((mx, my)), active=True, accent=GREEN)
+
     pygame.display.flip()
 
 pygame.quit()

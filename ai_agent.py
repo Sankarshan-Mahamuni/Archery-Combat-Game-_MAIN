@@ -5,52 +5,60 @@ import os, random, itertools
 import numpy as np
 import pandas as pd
 import joblib
-from battle_engine import WEAPON_NAMES, combo_power, WEAPON_MAP
+from battle_engine import WEAPON_NAMES, combo_power, WEAPON_MAP, features_from_deck
 
 MODEL_PATH = "archery_combo_model.joblib"
 COLS_PATH = "archery_combo_classes.joblib"  # classes from training
 FEAT_PATH = "archery_feature_columns.joblib"  # feature column names from training
 
+BOT_PROFILES = {
+    "easy": {
+        "name": "Scout Veer",
+        "model_path": "models/archery_model_easy.joblib",
+        "sample_limit": 60,
+        "rank_start_frac": 0.20,
+        "rank_end_frac": 0.70,
+    },
+    "medium": {
+        "name": "Commander Arjun",
+        "model_path": "models/archery_model_medium.joblib",
+        "sample_limit": 120,
+        "rank_start_frac": 0.02,
+        "rank_end_frac": 0.15,
+    },
+    "hard": {
+        "name": "Grandmaster Karna",
+        "model_path": "models/archery_model_hard.joblib",
+        "sample_limit": 200,
+        "rank_start_frac": 0.0,
+        "rank_end_frac": 0.0,
+    },
+}
 
-def features_from_deck(deck):
-    from battle_engine import WEAPON_MAP 
-    feat: dict[str, float] = {}
-    feat.update({f"has__{a}": 1.0 if a in WEAPON_NAMES and a in deck else 0.0 for a in WEAPON_NAMES})
-    elem_counts = {f"elemcount__{e}": float(sum(1 for a in deck if WEAPON_MAP[a]["Element"] == e)) for e in sorted(set(w["Element"] for w in WEAPON_MAP.values()))}
-    feat.update(elem_counts)
-
-    damages = [WEAPON_MAP[a]["Damage"] for a in deck]
-    if damages:
-        feat["avg_deck_damage"] = float(np.mean(damages))
-        feat["min_deck_damage"] = float(np.min(damages))
-        feat["max_deck_damage"] = float(np.max(damages))
-        feat["std_deck_damage"] = float(np.std(damages, ddof=0))
-        feat["median_deck_damage"] = float(np.median(damages))
-        feat["element_diversity"] = float(len(set(WEAPON_MAP[a]["Element"] for a in deck)))
-    else:
-        feat["avg_deck_damage"] = 0.0
-        feat["min_deck_damage"] = 0.0
-        feat["max_deck_damage"] = 0.0
-        feat["std_deck_damage"] = 0.0
-        feat["median_deck_damage"] = 0.0
-        feat["element_diversity"] = 0.0
-
-    return feat
-FEAT_PATH = "archery_feature_columns.joblib"  # feature column names from training
 
 class AIAgent:
-    def __init__(self):
+    def __init__(self, difficulty="medium"):
         self.model = None
         self.feature_cols = None
         self.label_cols = None
-        if os.path.exists(MODEL_PATH) and os.path.exists(COLS_PATH) and os.path.exists(FEAT_PATH):
+        self.difficulty = "medium"
+        self.bot_name = BOT_PROFILES["medium"]["name"]
+        self.set_difficulty(difficulty)
+
+    def set_difficulty(self, difficulty):
+        diff = difficulty.lower() if isinstance(difficulty, str) and difficulty.lower() in BOT_PROFILES else "medium"
+        self.difficulty = diff
+        profile = BOT_PROFILES[diff]
+        self.bot_name = profile["name"]
+        self.model = None
+
+        model_path = profile["model_path"] if os.path.exists(profile["model_path"]) else MODEL_PATH
+        if os.path.exists(model_path) and os.path.exists(COLS_PATH) and os.path.exists(FEAT_PATH):
             try:
-                self.model = joblib.load(MODEL_PATH)
-                self.label_cols = joblib.load(COLS_PATH)  # classes
-                self.feature_cols = joblib.load(FEAT_PATH)  # feature column names
-                print("[AI] Loaded model:", MODEL_PATH)
-                print("[AI] Model classes:", len(self.label_cols))
-                print("[AI] Feature columns:", len(self.feature_cols))
+                self.model = joblib.load(model_path)
+                self.label_cols = joblib.load(COLS_PATH)
+                self.feature_cols = joblib.load(FEAT_PATH)
+                print(f"[AI] Loaded {diff.upper()} bot ({self.bot_name}): {model_path}")
             except Exception as e:
                 print("[AI] Model load failed:", e)
                 self.model = None
@@ -81,29 +89,45 @@ class AIAgent:
                 
                 # Get model prediction
                 if hasattr(self.model, 'predict_proba'):
-                    proba = self.model.predict_proba(pd.DataFrame([feature_vector], columns=self.feature_cols))[0]
+                    proba_out = self.model.predict_proba(pd.DataFrame([feature_vector], columns=self.feature_cols))
 
-                    # Convert combo predictions to individual arrow probabilities
-                    arrow_probs = np.zeros(n)
-                    model_classes = self.label_cols if self.label_cols is not None else getattr(self.model, 'classes_', [])
-                    print("Model class = ", model_classes)
+                    # 30-target multi-label output: list of 30 arrays, each [P(0), P(1)]
+                    if isinstance(proba_out, list):
+                        target_names = self.label_cols if self.label_cols is not None else WEAPON_NAMES
+                        arrow_score_map = {}
+                        for idx, arrow_name in enumerate(target_names):
+                            if idx >= len(proba_out):
+                                break
+                            if isinstance(arrow_name, bytes):
+                                arrow_name = arrow_name.decode('utf-8')
+                            p_arr = proba_out[idx][0]
+                            arrow_score_map[str(arrow_name)] = float(p_arr[1]) if len(p_arr) > 1 else 0.0
 
-                    for cls_idx, cls_label in enumerate(model_classes):
-                        if cls_idx >= len(proba):
-                            break
-                        if isinstance(cls_label, bytes):
-                            cls_label = cls_label.decode('utf-8')
-                        combo_arrows = cls_label.split('|') if isinstance(cls_label, str) else [str(cls_label)]
+                        arrow_probs = np.array(
+                            [arrow_score_map.get(arrow, 0.0) for arrow in player_deck_segment],
+                            dtype=float,
+                        )
+                        if arrow_probs.sum() > 0:
+                            return arrow_probs / arrow_probs.sum()
+                    else:
+                        # Legacy single-label combo classification fallback
+                        proba = proba_out[0]
+                        arrow_probs = np.zeros(n)
+                        model_classes = self.label_cols if self.label_cols is not None else getattr(self.model, 'classes_', [])
 
-                        for i, arrow in enumerate(player_deck_segment):
-                            if arrow in combo_arrows:
-                                arrow_probs[i] += proba[cls_idx]
-                    print("combo arrows : ", combo_arrows)
-                    print("\n")
-                    print(" Arrows  probes : ",arrow_probs)
+                        for cls_idx, cls_label in enumerate(model_classes):
+                            if cls_idx >= len(proba):
+                                break
+                            if isinstance(cls_label, bytes):
+                                cls_label = cls_label.decode('utf-8')
+                            combo_arrows = cls_label.split('|') if isinstance(cls_label, str) else [str(cls_label)]
 
-                    if arrow_probs.sum() > 0:
-                        return arrow_probs / arrow_probs.sum()
+                            for i, arrow in enumerate(player_deck_segment):
+                                if arrow in combo_arrows:
+                                    arrow_probs[i] += proba[cls_idx]
+
+                        if arrow_probs.sum() > 0:
+                            return arrow_probs / arrow_probs.sum()
 
                     # Fallback if class mapping produced no weights (e.g., rare card not in combo classes)
                     arrow_probs = np.zeros(n)
@@ -188,25 +212,26 @@ class AIAgent:
                 sampled_player_combos = list(itertools.islice(itertools.combinations(player_pool,3),200))
         if not sampled_player_combos:
             sampled_player_combos = list(itertools.islice(itertools.combinations(player_pool,3),200))
-        # evaluate expected advantage
-        best_combo = None
-        best_score = -1e9
+        # evaluate expected advantage (scaled by bot difficulty)
+        profile = BOT_PROFILES.get(self.difficulty, BOT_PROFILES["medium"])
+        sample_limit = profile["sample_limit"]
+        s_combos = sampled_player_combos if len(sampled_player_combos) <= sample_limit else random.sample(sampled_player_combos, sample_limit)
+
+        scored_ai = []
         for ai_combo in candidate_ai_combos:
-            s_combos = sampled_player_combos if len(sampled_player_combos) <= 200 else random.sample(sampled_player_combos,200)
             score = 0.0
             for pcombo in s_combos:
                 ai_pow = combo_power(list(ai_combo), vs_defense_combo=list(pcombo))
                 pl_pow = combo_power(list(pcombo), vs_defense_combo=list(ai_combo))
                 score += (ai_pow - pl_pow)
             score /= max(1, len(s_combos))
-            if score > best_score:
-                best_score = score
-                best_combo = ai_combo
-        if best_combo is None:
-            return list(random.choice(candidate_ai_combos))
-        return list(best_combo)
+            scored_ai.append((score, ai_combo))
 
-# small helper to avoid import cycles in heuristic above
-def battle_engine(name):
-    from battle_engine import WEAPON_MAP
-    return WEAPON_MAP[name]["Element"]
+        if not scored_ai:
+            return list(random.choice(candidate_ai_combos))
+        scored_ai.sort(key=lambda x: x[0], reverse=True)
+        n_cand = len(scored_ai)
+        lo = int(n_cand * profile["rank_start_frac"])
+        hi = max(lo + 1, int(n_cand * profile["rank_end_frac"]))
+        pick_pool = scored_ai[lo:min(n_cand, hi)]
+        return list(random.choice(pick_pool)[1])

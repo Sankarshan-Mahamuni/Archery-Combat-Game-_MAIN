@@ -1,264 +1,285 @@
+# Balanced Tactical Battle Engine (36 arrows, 12x12 effectiveness, fixed synergy priority, elemental passives)
 
-# Core balanced battle engine (30 arrows, synergy & effectiveness)
-
-import random
+import numpy as np
 
 # ----------------------------
-# 30 arrows: repeated elements, varied damage and theme
+# 36 Arrows: 3 tiers per element across all 12 elements
 # ----------------------------
 WEAPONS = [
-    {"name":"Fire Arrow","Damage":30,"Element":"Fire"},
-    {"name":"Lava Arrow","Damage":34,"Element":"Fire"},
-    {"name":"Solar Arrow","Damage":36,"Element":"Fire"},
-    {"name":"Ice Arrow","Damage":25,"Element":"Ice"},
-    {"name":"Frost Arrow","Damage":27,"Element":"Ice"},
-    {"name":"Glacier Arrow","Damage":30,"Element":"Ice"},
-    {"name":"Water Arrow","Damage":28,"Element":"Water"},
-    {"name":"Aqua Arrow","Damage":26,"Element":"Water"},
-    {"name":"Mist Arrow","Damage":25,"Element":"Water"},
-    {"name":"Shock Arrow","Damage":28,"Element":"Electric"},
-    {"name":"Thunder Arrow","Damage":32,"Element":"Electric"},
-    {"name":"Storm Arrow","Damage":29,"Element":"Electric"},
-    {"name":"Wind Arrow","Damage":22,"Element":"Air"},
-    {"name":"Cyclone Arrow","Damage":33,"Element":"Air"},
-    {"name":"Gale Arrow","Damage":24,"Element":"Air"},
-    {"name":"Stone Arrow","Damage":31,"Element":"Earth"},
-    {"name":"Gravity Arrow","Damage":33,"Element":"Earth"},
-    {"name":"Quake Arrow","Damage":35,"Element":"Earth"},
-    {"name":"Poison Arrow","Damage":20,"Element":"Toxin"},
-    {"name":"Venom Arrow","Damage":26,"Element":"Toxin"},
-    {"name":"Acid Arrow","Damage":24,"Element":"Toxin"},
-    {"name":"Shadow Arrow","Damage":27,"Element":"Dark"},
-    {"name":"Curse Arrow","Damage":30,"Element":"Dark"},
-    {"name":"Blood Arrow","Damage":34,"Element":"Dark"},
-    {"name":"Holy Arrow","Damage":28,"Element":"Light"},
-    {"name":"Radiant Arrow","Damage":32,"Element":"Light"},
-    {"name":"Sun Arrow","Damage":35,"Element":"Light"},
-    {"name":"Plasma Arrow","Damage":36,"Element":"Chaos"},
-    {"name":"Spirit Arrow","Damage":30,"Element":"Spirit"},
-    {"name":"Metal Arrow","Damage":33,"Element":"Metal"},
+    # Fire
+    {"name": "Fire Arrow", "Damage": 29, "Element": "Fire"},
+    {"name": "Lava Arrow", "Damage": 32, "Element": "Fire"},
+    {"name": "Solar Arrow", "Damage": 35, "Element": "Fire"},
+    # Ice
+    {"name": "Ice Arrow", "Damage": 26, "Element": "Ice"},
+    {"name": "Frost Arrow", "Damage": 28, "Element": "Ice"},
+    {"name": "Glacier Arrow", "Damage": 31, "Element": "Ice"},
+    # Water
+    {"name": "Water Arrow", "Damage": 27, "Element": "Water"},
+    {"name": "Aqua Arrow", "Damage": 29, "Element": "Water"},
+    {"name": "Mist Arrow", "Damage": 25, "Element": "Water"},
+    # Electric
+    {"name": "Shock Arrow", "Damage": 28, "Element": "Electric"},
+    {"name": "Thunder Arrow", "Damage": 33, "Element": "Electric"},
+    {"name": "Storm Arrow", "Damage": 30, "Element": "Electric"},
+    # Air
+    {"name": "Wind Arrow", "Damage": 25, "Element": "Air"},
+    {"name": "Gale Arrow", "Damage": 28, "Element": "Air"},
+    {"name": "Cyclone Arrow", "Damage": 32, "Element": "Air"},
+    # Earth
+    {"name": "Stone Arrow", "Damage": 30, "Element": "Earth"},
+    {"name": "Gravity Arrow", "Damage": 32, "Element": "Earth"},
+    {"name": "Quake Arrow", "Damage": 35, "Element": "Earth"},
+    # Toxin
+    {"name": "Poison Arrow", "Damage": 24, "Element": "Toxin"},
+    {"name": "Acid Arrow", "Damage": 26, "Element": "Toxin"},
+    {"name": "Venom Arrow", "Damage": 29, "Element": "Toxin"},
+    # Dark
+    {"name": "Shadow Arrow", "Damage": 27, "Element": "Dark"},
+    {"name": "Curse Arrow", "Damage": 30, "Element": "Dark"},
+    {"name": "Blood Arrow", "Damage": 33, "Element": "Dark"},
+    # Light
+    {"name": "Holy Arrow", "Damage": 27, "Element": "Light"},
+    {"name": "Radiant Arrow", "Damage": 31, "Element": "Light"},
+    {"name": "Sun Arrow", "Damage": 34, "Element": "Light"},
+    # Chaos
+    {"name": "Chaos Arrow", "Damage": 29, "Element": "Chaos"},
+    {"name": "Rift Arrow", "Damage": 32, "Element": "Chaos"},
+    {"name": "Plasma Arrow", "Damage": 35, "Element": "Chaos"},
+    # Spirit
+    {"name": "Spirit Arrow", "Damage": 27, "Element": "Spirit"},
+    {"name": "Phantom Arrow", "Damage": 30, "Element": "Spirit"},
+    {"name": "Soul Arrow", "Damage": 33, "Element": "Spirit"},
+    # Metal
+    {"name": "Steel Arrow", "Damage": 28, "Element": "Metal"},
+    {"name": "Metal Arrow", "Damage": 31, "Element": "Metal"},
+    {"name": "Titan Arrow", "Damage": 34, "Element": "Metal"},
 ]
 
 WEAPON_MAP = {w["name"]: w for w in WEAPONS}
 WEAPON_NAMES = [w["name"] for w in WEAPONS]
-
-print(" Weapon map : ", WEAPON_MAP)
+ELEMENT_POOL = sorted(set(w["Element"] for w in WEAPONS))
 
 # ----------------------------
-# Enhanced Elemental Effectiveness - Intuitive Rock-Paper-Scissors Logic
-# Strong advantages (2.0x), moderate advantages (1.5x), neutral (1.0x), disadvantages (0.5x)
+# Logical 4-Realm Framework (each Realm holds 3 harmonious elements)
+# ----------------------------
+REALMS = [
+    {"name": "Tempest", "elements": {"Fire", "Air", "Electric"}, "law": "Flame feeds wind, and wind sparks lightning."},
+    {"name": "Terra & Tide", "elements": {"Water", "Ice", "Earth"}, "law": "Water freezes into ice and carves the earth."},
+    {"name": "Abyss", "elements": {"Dark", "Toxin", "Chaos"}, "law": "Shadow breeds venom and untamed chaos."},
+    {"name": "Sanctum", "elements": {"Light", "Spirit", "Metal"}, "law": "Sacred light guides spirit-forged steel."},
+]
+
+ELEMENT_POWER_CARDS = {
+    "Fire": {"power": "IGNITE", "mystery": "Burns hotter with every Fire arrow loosed — unless quenched by Water.", "hidden": "Tempest Realm • Melts Ice & Metal, yet bows to Water & Earth."},
+    "Ice": {"power": "CHILL", "mystery": "Freezes the enemy's rhythm, dulling their combo synergy.", "hidden": "Terra & Tide Realm • Shatters Water, yet cracks under Fire & Metal."},
+    "Water": {"power": "FLOW", "mystery": "Douses enemy flame traits and cushions your guard against impact.", "hidden": "Terra & Tide Realm • Extinguishes Fire, yet conducts deadly Electric."},
+    "Electric": {"power": "OVERLOAD", "mystery": "Surges with chain lightning when paired with Air, Water, or Chaos.", "hidden": "Tempest Realm • Pierces Water & Metal, yet grounds into Earth."},
+    "Air": {"power": "SWIFTNESS", "mystery": "Accelerates mixed volleys with razor-sharp gale force.", "hidden": "Tempest Realm • Disperses Toxin, yet breaks against solid Earth."},
+    "Earth": {"power": "FORTIFY", "mystery": "Hardens your stance like living stone, blunting incoming blows.", "hidden": "Terra & Tide Realm • Grounds Electric & Air, yet erodes to Water."},
+    "Toxin": {"power": "CORRODE", "mystery": "Seeps past armor to weaken the enemy's total volley power.", "hidden": "Abyss Realm • Corrupts Light & Spirit, yet burns away in Fire & Air."},
+    "Dark": {"power": "LIFESTEAL", "mystery": "Drains vitality from defeated foes, healing you upon victory.", "hidden": "Abyss Realm • Opposes Light, yet resonates with Toxin & Chaos."},
+    "Light": {"power": "SANCTIFY", "mystery": "Channels sacred warmth to restore your vitality every volley.", "hidden": "Sanctum Realm • Banishes Dark & Chaos; clashes with all Abyssal elements."},
+    "Chaos": {"power": "VOLATILE", "mystery": "Unleashes raw, untamed surge — massive power with high risk.", "hidden": "Abyss Realm • Shatters Metal & Electric, yet bends to Light & Spirit."},
+    "Spirit": {"power": "PIERCE", "mystery": "Phases through elemental resistances as if armor weren't there.", "hidden": "Sanctum Realm • Unravels Chaos & Metal, yet fades against Dark & Air."},
+    "Metal": {"power": "BASTION", "mystery": "Forges an iron bulwark that turns aside incoming damage.", "hidden": "Sanctum Realm • Crushes Ice & Toxin, yet melts to Fire & conducts Electric."},
+}
+
+ELEMENT_PASSIVES = {k: f"{v['power']}: {v['mystery']}" for k, v in ELEMENT_POWER_CARDS.items()}
+
+# ----------------------------
+# Complete 12x12 Elemental Effectiveness Matrix
+# Strong (2.0x), Advantage (1.5x), Neutral (1.0x), Disadvantage (0.5x)
 # ----------------------------
 EFFECTIVENESS = {
-    # Fire interactions
-    ("Fire","Ice"): 2.0,      # Fire melts ice
-    ("Fire","Water"): 0.5,    # Water extinguishes fire
-    ("Fire","Earth"): 1.5,    # Fire burns earth
-    ("Fire","Air"): 1.5,      # Fire needs air to burn
-    ("Fire","Metal"): 1.5,    # Fire melts metal
-    ("Fire","Toxin"): 1.5,    # Fire burns toxins
-    ("Fire","Dark"): 1.5,     # Fire dispels darkness
-    ("Fire","Light"): 1.0,    # Fire and light are neutral
-    ("Fire","Electric"): 1.0, # Fire and electric are neutral
-    ("Fire","Spirit"): 1.0,   # Fire and spirit are neutral
-    ("Fire","Chaos"): 1.0,    # Fire and chaos are neutral
-    
-    # Water interactions
-    ("Water","Fire"): 2.0,    # Water extinguishes fire
-    ("Water","Electric"): 0.5, # Electric conducts through water
-    ("Water","Earth"): 1.5,   # Water erodes earth
-    ("Water","Ice"): 1.0,     # Water and ice are related
-    ("Water","Air"): 1.0,     # Water and air are neutral
-    ("Water","Metal"): 1.0,   # Water and metal are neutral
-    ("Water","Toxin"): 1.5,   # Water dilutes toxins
-    ("Water","Dark"): 1.0,    # Water and dark are neutral
-    ("Water","Light"): 1.0,   # Water and light are neutral
-    ("Water","Spirit"): 1.0,  # Water and spirit are neutral
-    ("Water","Chaos"): 1.0,   # Water and chaos are neutral
-    
-    # Electric interactions
-    ("Electric","Water"): 2.0, # Electric conducts through water
-    ("Electric","Metal"): 2.0, # Electric conducts through metal
-    ("Electric","Earth"): 0.5, # Earth grounds electricity
-    ("Electric","Air"): 1.5,   # Electric creates lightning in air
-    ("Electric","Fire"): 1.0,  # Electric and fire are neutral
-    ("Electric","Ice"): 1.0,   # Electric and ice are neutral
-    ("Electric","Toxin"): 1.0, # Electric and toxin are neutral
-    ("Electric","Dark"): 1.0,  # Electric and dark are neutral
-    ("Electric","Light"): 1.0, # Electric and light are neutral
-    ("Electric","Spirit"): 1.0, # Electric and spirit are neutral
-    ("Electric","Chaos"): 1.0, # Electric and chaos are neutral
-    
-    # Earth interactions
-    ("Earth","Air"): 2.0,     # Earth blocks air
-    ("Earth","Electric"): 1.5, # Earth grounds electricity
-    ("Earth","Fire"): 0.5,    # Fire burns earth
-    ("Earth","Water"): 0.5,   # Water erodes earth
-    ("Earth","Ice"): 1.5,     # Earth freezes ice
-    ("Earth","Metal"): 1.0,   # Earth and metal are related
-    ("Earth","Toxin"): 1.5,   # Earth absorbs toxins
-    ("Earth","Dark"): 1.0,    # Earth and dark are neutral
-    ("Earth","Light"): 1.0,   # Earth and light are neutral
-    ("Earth","Spirit"): 1.0,  # Earth and spirit are neutral
-    ("Earth","Chaos"): 1.0,   # Earth and chaos are neutral
-    
-    # Air interactions
-    ("Air","Earth"): 0.5,     # Earth blocks air
-    ("Air","Fire"): 0.5,      # Air feeds fire
-    ("Air","Electric"): 0.5,  # Air conducts lightning
-    ("Air","Water"): 1.0,     # Air and water are neutral
-    ("Air","Ice"): 1.5,       # Air creates wind chill
-    ("Air","Metal"): 1.0,     # Air and metal are neutral
-    ("Air","Toxin"): 1.5,     # Air disperses toxins
-    ("Air","Dark"): 1.0,      # Air and dark are neutral
-    ("Air","Light"): 1.0,     # Air and light are neutral
-    ("Air","Spirit"): 1.0,    # Air and spirit are neutral
-    ("Air","Chaos"): 1.0,     # Air and chaos are neutral
-    
-    # Light vs Dark (classic opposition)
-    ("Light","Dark"): 2.0,    # Light dispels darkness
-    ("Dark","Light"): 2.0,    # Dark absorbs light
-    
-    # Toxin interactions
-    ("Toxin","Light"): 1.5,   # Toxin corrupts light
-    ("Toxin","Dark"): 1.5,    # Toxin enhances darkness
-    ("Toxin","Fire"): 0.5,    # Fire burns toxins
-    ("Toxin","Water"): 0.5,   # Water dilutes toxins
-    ("Toxin","Earth"): 0.5,   # Earth absorbs toxins
-    ("Toxin","Air"): 0.5,     # Air disperses toxins
-    ("Toxin","Ice"): 1.0,     # Toxin and ice are neutral
-    ("Toxin","Electric"): 1.0, # Toxin and electric are neutral
-    ("Toxin","Metal"): 1.0,   # Toxin and metal are neutral
-    ("Toxin","Spirit"): 1.0,  # Toxin and spirit are neutral
-    ("Toxin","Chaos"): 1.0,   # Toxin and chaos are neutral
-    
-    # Special elements
-    ("Spirit","Metal"): 1.5,  # Spirit transcends metal
-    ("Metal","Spirit"): 0.5,  # Metal grounds spirit
-    ("Chaos","Fire"): 1.5,    # Chaos amplifies fire
-    ("Chaos","Ice"): 1.5,     # Chaos amplifies ice
-    ("Chaos","Water"): 1.5,   # Chaos amplifies water
-    ("Chaos","Electric"): 1.5, # Chaos amplifies electric
-    ("Chaos","Earth"): 1.5,   # Chaos amplifies earth
-    ("Chaos","Air"): 1.5,     # Chaos amplifies air
-    ("Chaos","Toxin"): 1.5,   # Chaos amplifies toxin
-    ("Chaos","Dark"): 1.5,    # Chaos amplifies dark
-    ("Chaos","Light"): 1.5,   # Chaos amplifies light
-    ("Chaos","Spirit"): 1.5,  # Chaos amplifies spirit
+    # Fire
+    ("Fire", "Ice"): 2.0, ("Fire", "Toxin"): 1.5, ("Fire", "Metal"): 1.5, ("Fire", "Air"): 1.5,
+    ("Fire", "Water"): 0.5, ("Fire", "Earth"): 0.5,
+    # Ice
+    ("Ice", "Water"): 2.0, ("Ice", "Air"): 1.5, ("Ice", "Earth"): 1.5, ("Ice", "Toxin"): 1.5,
+    ("Ice", "Fire"): 0.5, ("Ice", "Metal"): 0.5,
+    # Water
+    ("Water", "Fire"): 2.0, ("Water", "Earth"): 1.5, ("Water", "Toxin"): 1.5, ("Water", "Metal"): 1.5,
+    ("Water", "Electric"): 0.5, ("Water", "Ice"): 0.5,
+    # Electric
+    ("Electric", "Water"): 2.0, ("Electric", "Metal"): 2.0, ("Electric", "Air"): 1.5,
+    ("Electric", "Earth"): 0.5, ("Electric", "Chaos"): 0.5,
+    # Air
+    ("Air", "Toxin"): 2.0, ("Air", "Fire"): 1.5, ("Air", "Spirit"): 1.5,
+    ("Air", "Earth"): 0.5, ("Air", "Ice"): 0.5, ("Air", "Electric"): 0.5,
+    # Earth
+    ("Earth", "Electric"): 2.0, ("Earth", "Air"): 2.0, ("Earth", "Fire"): 1.5, ("Earth", "Toxin"): 1.5,
+    ("Earth", "Water"): 0.5, ("Earth", "Ice"): 0.5,
+    # Toxin
+    ("Toxin", "Water"): 1.5, ("Toxin", "Light"): 1.5, ("Toxin", "Spirit"): 1.5,
+    ("Toxin", "Fire"): 0.5, ("Toxin", "Air"): 0.5, ("Toxin", "Metal"): 0.5,
+    # Dark
+    ("Dark", "Light"): 2.0, ("Dark", "Spirit"): 1.5, ("Dark", "Earth"): 1.5,
+    ("Dark", "Fire"): 0.5, ("Dark", "Chaos"): 0.5,
+    # Light
+    ("Light", "Dark"): 2.0, ("Light", "Chaos"): 2.0, ("Light", "Toxin"): 1.5,
+    ("Light", "Metal"): 0.5, ("Light", "Ice"): 0.5,
+    # Chaos
+    ("Chaos", "Electric"): 1.5, ("Chaos", "Dark"): 1.5, ("Chaos", "Metal"): 1.5, ("Chaos", "Earth"): 1.5,
+    ("Chaos", "Light"): 0.5, ("Chaos", "Spirit"): 0.5,
+    # Spirit
+    ("Spirit", "Chaos"): 2.0, ("Spirit", "Metal"): 1.5, ("Spirit", "Ice"): 1.5,
+    ("Spirit", "Dark"): 0.5, ("Spirit", "Air"): 0.5,
+    # Metal
+    ("Metal", "Ice"): 2.0, ("Metal", "Light"): 1.5, ("Metal", "Toxin"): 1.5,
+    ("Metal", "Fire"): 0.5, ("Metal", "Electric"): 0.5, ("Metal", "Chaos"): 0.5,
 }
+
 
 def get_effectiveness(att_elem, def_elem):
     return EFFECTIVENESS.get((att_elem, def_elem), 1.0)
 
+
 # ----------------------------
-# Enhanced Synergy System - Intuitive Combo Logic
+# Logical Harmony & Natural Opposition (derived from the 4 Realms)
 # ----------------------------
-# Elemental combinations that work well together
-SYNERGY_CHAINS = [
-    # Natural combinations
-    {"Fire", "Air", "Electric"},    # Storm combo - fire needs air, creates lightning
-    {"Water", "Ice", "Electric"},   # Freeze combo - water becomes ice, conducts electric
-    {"Earth", "Metal", "Fire"},     # Forge combo - earth provides metal, fire shapes it
-    {"Light", "Spirit", "Air"},     # Divine combo - light and spirit flow through air
-    {"Dark", "Toxin", "Earth"},     # Corruption combo - dark toxins seep into earth
-    {"Chaos", "Electric", "Fire"},  # Destruction combo - chaos amplifies energy
-    {"Water", "Earth", "Air"},      # Nature combo - natural elements
-    {"Fire", "Light", "Spirit"},    # Purification combo - fire purifies with light
+SYNERGY_CHAINS = [r["elements"] for r in REALMS]
+
+OPPOSITE_PAIRS = [
+    {"Fire", "Water"},   # Heat vs Tide
+    {"Fire", "Ice"},     # Heat vs Frost
+    {"Earth", "Air"},    # Stone vs Sky
+    {"Light", "Dark"},   # Order vs Shadow
+    {"Light", "Toxin"},  # Purity vs Blight
+    {"Light", "Chaos"},  # Order vs Chaos
 ]
 
-# Elemental opposites that clash
-OPPOSITE_PAIRS = [
-    {"Fire", "Water"},
-    {"Light", "Dark"},
-    {"Earth", "Air"},
-    {"Spirit", "Metal"},
-    {"Toxin", "Light"},
-]
 
 def synergy_multiplier(combo_names):
     elems = [WEAPON_MAP[n]["Element"] for n in combo_names]
     unique = set(elems)
-    
-    # Perfect synergy: All same element (mono-element combo)
+
+    # 1. Mono-element (reliable 1.75x, counterable by 2.0x elemental weakness)
     if len(unique) == 1:
-        return 2.0  # Strong mono-element bonus
-    
-    # Check for perfect synergy chains
-    for chain in SYNERGY_CHAINS:
-        if chain.issubset(unique):
-            return 1.8  # Perfect synergy chain
-    
-    # Check for partial synergy (2 out of 3 from a chain)
-    for chain in SYNERGY_CHAINS:
-        overlap = chain.intersection(unique)
-        if len(overlap) == 2:
-            return 1.4  # Partial synergy
-    
-    # Check for elemental opposites (clash penalty)
+        return 1.75
+
+    # 2. Check elemental clashes FIRST so opposing pairs can't hide behind partial chains!
     for pair in OPPOSITE_PAIRS:
         if pair.issubset(unique):
-            return 0.6  # Clash penalty
-    
-    # Two same elements + one different (focus combo)
+            return 0.65
+
+    # 3. Perfect 3-element synergy chain (highest reward for tactical memory!)
+    for chain in SYNERGY_CHAINS:
+        if chain.issubset(unique):
+            return 1.85
+
+    # 4. Partial synergy (2 of 3 from a chain, with no clash)
+    for chain in SYNERGY_CHAINS:
+        if len(chain.intersection(unique)) == 2:
+            return 1.45
+
+    # 5. Focus combo (2 same + 1 non-clashing different)
     for e in unique:
         if elems.count(e) == 2:
-            return 1.3  # Focus combo bonus
-    
-    # All different elements (diversity bonus)
+            return 1.35
+
+    # 6. Tri-element diversity (no chain, no clash)
     if len(unique) == 3:
-        return 1.1  # Small diversity bonus
-    
-    return 1.0  # No synergy
+        return 1.15
+
+    return 1.0
+
 
 def combo_base_damage(combo_names):
     return sum(WEAPON_MAP[n]["Damage"] for n in combo_names)
 
+
 def element_effectiveness(attack_combo, defense_combo):
     atk_elems = [WEAPON_MAP[n]["Element"] for n in attack_combo]
     def_elems = [WEAPON_MAP[n]["Element"] for n in defense_combo]
+    has_spirit = "Spirit" in atk_elems
     total = 0.0
     count = 0
     for a in atk_elems:
         for d in def_elems:
-            total += get_effectiveness(a, d)
+            mult = get_effectiveness(a, d)
+            if has_spirit and mult < 1.0:
+                mult = 1.0  # Spirit Pierce ignores resistance
+            total += mult
             count += 1
-    return (total / count) if count>0 else 1.0
+    return (total / count) if count > 0 else 1.0
+
 
 def combo_power(combo_names, vs_defense_combo):
+    atk_elems = [WEAPON_MAP[n]["Element"] for n in combo_names]
+    def_elems = [WEAPON_MAP[n]["Element"] for n in vs_defense_combo]
+
     base = combo_base_damage(combo_names)
     syn = synergy_multiplier(combo_names)
+
+    # Ice Chill reduces attacker's synergy multiplier (down to 0.55x floor)
+    ice_count = def_elems.count("Ice")
+    if ice_count > 0:
+        syn = max(0.55, syn - 0.14 * ice_count)
+
     elem_eff = element_effectiveness(combo_names, vs_defense_combo)
-    # slight randomness to avoid perfect determinism
-    return base * syn * elem_eff 
+
+    # Attacker elemental traits
+    trait_mult = 1.0
+    if "Fire" in atk_elems and "Water" not in def_elems:
+        trait_mult += 0.06 * atk_elems.count("Fire")
+    if "Chaos" in atk_elems:
+        trait_mult += 0.09 * atk_elems.count("Chaos")
+    if "Air" in atk_elems and len(set(atk_elems)) >= 2:
+        trait_mult += 0.06 * atk_elems.count("Air")
+    if "Electric" in atk_elems and any(e in atk_elems for e in ("Air", "Water", "Chaos")):
+        trait_mult += 0.08
+
+    # Defender Toxin Corrode & Water Flow
+    toxin_def = def_elems.count("Toxin")
+    water_def = def_elems.count("Water")
+    debuff_mult = max(0.65, 1.0 - 0.08 * toxin_def - 0.04 * water_def)
+
+    return base * syn * elem_eff * trait_mult * debuff_mult
+
 
 def resolve_round(player_combo, ai_combo, debug=False):
     """
-    Both combos (length 3) -> compute player_power, ai_power, net damage and winner.
-    Damage applied = abs(player_power - ai_power) to weaker side.
+    Resolve a 3v3 arrow clash with synergy, effectiveness, elemental passives, and healing.
     """
     player_power = combo_power(player_combo, vs_defense_combo=ai_combo)
     ai_power = combo_power(ai_combo, vs_defense_combo=player_combo)
+
+    p_elems = [WEAPON_MAP[n]["Element"] for n in player_combo]
+    a_elems = [WEAPON_MAP[n]["Element"] for n in ai_combo]
+
     net = abs(player_power - ai_power)
+
+    # Armor reduction from Earth Fortify & Metal Bastion
     if player_power > ai_power:
         winner = "Player"
-        damage_to_ai = net
+        armor_mit = min(0.45, 0.10 * a_elems.count("Earth") + 0.14 * a_elems.count("Metal"))
+        damage_to_ai = net * (1.0 - armor_mit)
         damage_to_player = 0.0
     elif ai_power > player_power:
         winner = "AI"
-        damage_to_player = net
+        armor_mit = min(0.45, 0.10 * p_elems.count("Earth") + 0.14 * p_elems.count("Metal"))
+        damage_to_player = net * (1.0 - armor_mit)
         damage_to_ai = 0.0
     else:
         winner = "Tie"
         damage_to_ai = damage_to_player = 0.0
+
+    # Healing passives: Light Sanctify (+5 per Light arrow) & Dark Lifesteal (25% of damage dealt)
+    player_heal = 5 * p_elems.count("Light") + (int(round(0.25 * damage_to_ai)) if ("Dark" in p_elems and winner == "Player") else 0)
+    ai_heal = 5 * a_elems.count("Light") + (int(round(0.25 * damage_to_player)) if ("Dark" in a_elems and winner == "AI") else 0)
 
     details = {
         "player_combo": player_combo,
         "ai_combo": ai_combo,
         "player_power": player_power,
         "ai_power": ai_power,
-        "net_damage": net,
+        "net_damage": max(damage_to_ai, damage_to_player),
         "winner": winner,
         "damage_to_ai": damage_to_ai,
-        "damage_to_player": damage_to_player
+        "damage_to_player": damage_to_player,
+        "player_heal": player_heal,
+        "ai_heal": ai_heal,
     }
     if debug:
         details.update({
@@ -271,10 +292,36 @@ def resolve_round(player_combo, ai_combo, debug=False):
         })
     return details
 
-# If run directly, small demo
-if __name__ == "__main__":
 
-    print("Weapon Map : " , WEAPON_MAP)
-    p = ["Fire Arrow","Lava Arrow","Wind Arrow"]
-    a = ["Water Arrow","Ice Arrow","Stone Arrow"]
-    print(resolve_round(p,a,debug=True))
+def features_from_deck(deck):
+    """Extract a fixed-length feature dict from any remaining deck size (15, 12, 9, 6, etc.)."""
+    feat = {f"has__{a}": 1.0 if a in deck else 0.0 for a in WEAPON_NAMES}
+    feat.update({
+        f"elemcount__{e}": float(sum(1 for a in deck if WEAPON_MAP[a]["Element"] == e))
+        for e in ELEMENT_POOL
+    })
+
+    feat["deck_size"] = float(len(deck))
+    damages = [WEAPON_MAP[a]["Damage"] for a in deck]
+    if damages:
+        feat["avg_deck_damage"] = float(np.mean(damages))
+        feat["min_deck_damage"] = float(np.min(damages))
+        feat["max_deck_damage"] = float(np.max(damages))
+        feat["std_deck_damage"] = float(np.std(damages, ddof=0))
+        feat["median_deck_damage"] = float(np.median(damages))
+        feat["element_diversity"] = float(len(set(WEAPON_MAP[a]["Element"] for a in deck)))
+    else:
+        feat["avg_deck_damage"] = 0.0
+        feat["min_deck_damage"] = 0.0
+        feat["max_deck_damage"] = 0.0
+        feat["std_deck_damage"] = 0.0
+        feat["median_deck_damage"] = 0.0
+        feat["element_diversity"] = 0.0
+
+    return feat
+
+
+if __name__ == "__main__":
+    p = ["Fire Arrow", "Storm Arrow", "Cyclone Arrow"]
+    a = ["Water Arrow", "Ice Arrow", "Stone Arrow"]
+    print(resolve_round(p, a, debug=True))

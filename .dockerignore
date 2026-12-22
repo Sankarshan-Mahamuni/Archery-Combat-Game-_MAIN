@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.git/
+*.csv
+*.md
+*.txt
+archery_pygame.py
+model_train.py
+audio_gen.py
+archery_combo_model.joblib
+player_profile.json

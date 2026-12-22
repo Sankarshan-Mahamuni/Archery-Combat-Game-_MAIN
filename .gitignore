@@ -12,3 +12,5 @@ env/
 .DS_Store
 Thumbs.db
 *.log
+archery_combo_model.joblib
+player_profile.json
