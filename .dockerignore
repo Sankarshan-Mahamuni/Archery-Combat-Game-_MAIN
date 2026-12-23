@@ -4,6 +4,7 @@ __pycache__/
 *.csv
 *.md
 *.txt
+!requirements-web.txt
 archery_pygame.py
 model_train.py
 audio_gen.py
