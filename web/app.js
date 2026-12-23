@@ -33,7 +33,7 @@ const state = {
   phase: "player_pick",
   lastRound: null,
   codexFilter: "ALL",
-  codexSelected: "Fire Arrow",
+  codexSelected: "Fire Spark",
   bgmOn: false,
   logText: "Select 3 arrows from your quiver and commit to battle!",
 };
@@ -411,7 +411,7 @@ function renderProfile() {
   document.getElementById("xp-text").textContent = `XP: ${lvlXp} / 500`;
 
   const topArrows = Object.entries(profile.arrowCounts || {}).sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => x[0]);
-  const eq = topArrows.length ? topArrows : ["Radiant Arrow", "Thunder Arrow", "Holy Arrow"];
+  const eq = topArrows.length ? topArrows : ["Light Radiant", "Electric Storm", "Light Holy"];
   document.getElementById("equipped-row").innerHTML = eq.map(name => {
     const w = state.weaponMap?.[name];
     return `<div class="eq-mini">${w ? arrowSvg(w.Element, 36) : ""}<div>${name.replace(" Arrow", "")}</div></div>`;
@@ -452,7 +452,7 @@ function renderRulesGuide() {
   if (!realmsEl || !state.config.realms) return;
   realmsEl.innerHTML = state.config.realms.map(r => `
     <div class="realm-card">
-      <div class="realm-name">${r.name.toUpperCase()} REALM</div>
+      <div class="realm-name">${r.name.toUpperCase()} COMBO</div>
       <div class="realm-elems">
         ${r.elements.map(e => `<span class="elem-pill" style="background:${ELEM_COLORS[e]}">${e}</span>`).join("")}
       </div>
@@ -513,7 +513,7 @@ function renderCodex() {
       <div class="power-hero-desc">${pCard.mystery}</div>
     </div>
     <div class="hidden-effect-box">
-      <div class="hidden-effect-title">✦ HIDDEN EFFECT &amp; REALM LORE</div>
+      <div class="hidden-effect-title">✦ HIDDEN EFFECT &amp; COMBO LORE</div>
       <div class="hidden-effect-desc">${pCard.hidden}</div>
     </div>
     <div class="matchup-row">

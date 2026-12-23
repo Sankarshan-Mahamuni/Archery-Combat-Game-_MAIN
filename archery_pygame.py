@@ -845,7 +845,7 @@ def draw_armory_tab(dt):
     hidden_box = pygame.Rect(right_panel.x + 24, shaft_y + 170, right_panel.width - 48, 72)
     pygame.draw.rect(WIN, (22, 30, 46), hidden_box, border_radius=10)
     pygame.draw.rect(WIN, ACCENT, hidden_box, 1, border_radius=10)
-    WIN.blit(SUB_FONT.render("HIDDEN EFFECT & REALM", True, ACCENT), (hidden_box.x + 14, hidden_box.y + 10))
+    WIN.blit(SUB_FONT.render("HIDDEN EFFECT & COMBO", True, ACCENT), (hidden_box.x + 14, hidden_box.y + 10))
     WIN.blit(FONT.render(p_card["hidden"][:68], True, (220, 228, 242)), (hidden_box.x + 14, hidden_box.y + 38))
 
     match_box = pygame.Rect(right_panel.x + 24, shaft_y + 252, right_panel.width - 48, 56)

@@ -3,57 +3,57 @@
 import numpy as np
 
 # ----------------------------
-# 36 Arrows: 3 tiers per element across all 12 elements
+# 36 Arrows: [Element] [Tier] naming across 12 elements (3 tiers each)
 # ----------------------------
 WEAPONS = [
     # Fire
-    {"name": "Fire Arrow", "Damage": 29, "Element": "Fire"},
-    {"name": "Lava Arrow", "Damage": 32, "Element": "Fire"},
-    {"name": "Solar Arrow", "Damage": 35, "Element": "Fire"},
+    {"name": "Fire Spark", "Damage": 29, "Element": "Fire"},
+    {"name": "Fire Blaze", "Damage": 32, "Element": "Fire"},
+    {"name": "Fire Inferno", "Damage": 35, "Element": "Fire"},
     # Ice
-    {"name": "Ice Arrow", "Damage": 26, "Element": "Ice"},
-    {"name": "Frost Arrow", "Damage": 28, "Element": "Ice"},
-    {"name": "Glacier Arrow", "Damage": 31, "Element": "Ice"},
+    {"name": "Ice Shard", "Damage": 26, "Element": "Ice"},
+    {"name": "Ice Frost", "Damage": 28, "Element": "Ice"},
+    {"name": "Ice Glacier", "Damage": 31, "Element": "Ice"},
     # Water
-    {"name": "Water Arrow", "Damage": 27, "Element": "Water"},
-    {"name": "Aqua Arrow", "Damage": 29, "Element": "Water"},
-    {"name": "Mist Arrow", "Damage": 25, "Element": "Water"},
+    {"name": "Water Mist", "Damage": 25, "Element": "Water"},
+    {"name": "Water Wave", "Damage": 27, "Element": "Water"},
+    {"name": "Water Tidal", "Damage": 29, "Element": "Water"},
     # Electric
-    {"name": "Shock Arrow", "Damage": 28, "Element": "Electric"},
-    {"name": "Thunder Arrow", "Damage": 33, "Element": "Electric"},
-    {"name": "Storm Arrow", "Damage": 30, "Element": "Electric"},
+    {"name": "Electric Spark", "Damage": 28, "Element": "Electric"},
+    {"name": "Electric Bolt", "Damage": 30, "Element": "Electric"},
+    {"name": "Electric Storm", "Damage": 33, "Element": "Electric"},
     # Air
-    {"name": "Wind Arrow", "Damage": 25, "Element": "Air"},
-    {"name": "Gale Arrow", "Damage": 28, "Element": "Air"},
-    {"name": "Cyclone Arrow", "Damage": 32, "Element": "Air"},
+    {"name": "Air Breeze", "Damage": 25, "Element": "Air"},
+    {"name": "Air Gale", "Damage": 28, "Element": "Air"},
+    {"name": "Air Cyclone", "Damage": 32, "Element": "Air"},
     # Earth
-    {"name": "Stone Arrow", "Damage": 30, "Element": "Earth"},
-    {"name": "Gravity Arrow", "Damage": 32, "Element": "Earth"},
-    {"name": "Quake Arrow", "Damage": 35, "Element": "Earth"},
+    {"name": "Earth Stone", "Damage": 30, "Element": "Earth"},
+    {"name": "Earth Boulder", "Damage": 32, "Element": "Earth"},
+    {"name": "Earth Quake", "Damage": 35, "Element": "Earth"},
     # Toxin
-    {"name": "Poison Arrow", "Damage": 24, "Element": "Toxin"},
-    {"name": "Acid Arrow", "Damage": 26, "Element": "Toxin"},
-    {"name": "Venom Arrow", "Damage": 29, "Element": "Toxin"},
+    {"name": "Toxin Poison", "Damage": 24, "Element": "Toxin"},
+    {"name": "Toxin Acid", "Damage": 26, "Element": "Toxin"},
+    {"name": "Toxin Venom", "Damage": 29, "Element": "Toxin"},
     # Dark
-    {"name": "Shadow Arrow", "Damage": 27, "Element": "Dark"},
-    {"name": "Curse Arrow", "Damage": 30, "Element": "Dark"},
-    {"name": "Blood Arrow", "Damage": 33, "Element": "Dark"},
+    {"name": "Dark Shadow", "Damage": 27, "Element": "Dark"},
+    {"name": "Dark Curse", "Damage": 30, "Element": "Dark"},
+    {"name": "Dark Blood", "Damage": 33, "Element": "Dark"},
     # Light
-    {"name": "Holy Arrow", "Damage": 27, "Element": "Light"},
-    {"name": "Radiant Arrow", "Damage": 31, "Element": "Light"},
-    {"name": "Sun Arrow", "Damage": 34, "Element": "Light"},
+    {"name": "Light Holy", "Damage": 27, "Element": "Light"},
+    {"name": "Light Radiant", "Damage": 31, "Element": "Light"},
+    {"name": "Light Sun", "Damage": 34, "Element": "Light"},
     # Chaos
-    {"name": "Chaos Arrow", "Damage": 29, "Element": "Chaos"},
-    {"name": "Rift Arrow", "Damage": 32, "Element": "Chaos"},
-    {"name": "Plasma Arrow", "Damage": 35, "Element": "Chaos"},
+    {"name": "Chaos Spark", "Damage": 29, "Element": "Chaos"},
+    {"name": "Chaos Rift", "Damage": 32, "Element": "Chaos"},
+    {"name": "Chaos Plasma", "Damage": 35, "Element": "Chaos"},
     # Spirit
-    {"name": "Spirit Arrow", "Damage": 27, "Element": "Spirit"},
-    {"name": "Phantom Arrow", "Damage": 30, "Element": "Spirit"},
-    {"name": "Soul Arrow", "Damage": 33, "Element": "Spirit"},
+    {"name": "Spirit Wisp", "Damage": 27, "Element": "Spirit"},
+    {"name": "Spirit Phantom", "Damage": 30, "Element": "Spirit"},
+    {"name": "Spirit Soul", "Damage": 33, "Element": "Spirit"},
     # Metal
-    {"name": "Steel Arrow", "Damage": 28, "Element": "Metal"},
-    {"name": "Metal Arrow", "Damage": 31, "Element": "Metal"},
-    {"name": "Titan Arrow", "Damage": 34, "Element": "Metal"},
+    {"name": "Metal Steel", "Damage": 28, "Element": "Metal"},
+    {"name": "Metal Iron", "Damage": 31, "Element": "Metal"},
+    {"name": "Metal Titan", "Damage": 34, "Element": "Metal"},
 ]
 
 WEAPON_MAP = {w["name"]: w for w in WEAPONS}
@@ -61,28 +61,28 @@ WEAPON_NAMES = [w["name"] for w in WEAPONS]
 ELEMENT_POOL = sorted(set(w["Element"] for w in WEAPONS))
 
 # ----------------------------
-# Logical 4-Realm Framework (each Realm holds 3 harmonious elements)
+# Logical 4-Combo Framework (each Combo holds 3 harmonious elements)
 # ----------------------------
 REALMS = [
-    {"name": "Tempest", "elements": {"Fire", "Air", "Electric"}, "law": "Flame feeds wind, and wind sparks lightning."},
-    {"name": "Terra & Tide", "elements": {"Water", "Ice", "Earth"}, "law": "Water freezes into ice and carves the earth."},
-    {"name": "Abyss", "elements": {"Dark", "Toxin", "Chaos"}, "law": "Shadow breeds venom and untamed chaos."},
-    {"name": "Sanctum", "elements": {"Light", "Spirit", "Metal"}, "law": "Sacred light guides spirit-forged steel."},
+    {"name": "Storm", "elements": {"Fire", "Air", "Electric"}, "law": "Flame feeds wind, and wind sparks lightning."},
+    {"name": "Frost & Stone", "elements": {"Water", "Ice", "Earth"}, "law": "Water freezes into ice and carves the earth."},
+    {"name": "Shadow", "elements": {"Dark", "Toxin", "Chaos"}, "law": "Shadow breeds venom and untamed chaos."},
+    {"name": "Light & Steel", "elements": {"Light", "Spirit", "Metal"}, "law": "Sacred light guides spirit-forged steel."},
 ]
 
 ELEMENT_POWER_CARDS = {
-    "Fire": {"power": "IGNITE", "mystery": "Burns hotter with every Fire arrow loosed — unless quenched by Water.", "hidden": "Tempest Realm • Melts Ice & Metal, yet bows to Water & Earth."},
-    "Ice": {"power": "CHILL", "mystery": "Freezes the enemy's rhythm, dulling their combo synergy.", "hidden": "Terra & Tide Realm • Shatters Water, yet cracks under Fire & Metal."},
-    "Water": {"power": "FLOW", "mystery": "Douses enemy flame traits and cushions your guard against impact.", "hidden": "Terra & Tide Realm • Extinguishes Fire, yet conducts deadly Electric."},
-    "Electric": {"power": "OVERLOAD", "mystery": "Surges with chain lightning when paired with Air, Water, or Chaos.", "hidden": "Tempest Realm • Pierces Water & Metal, yet grounds into Earth."},
-    "Air": {"power": "SWIFTNESS", "mystery": "Accelerates mixed volleys with razor-sharp gale force.", "hidden": "Tempest Realm • Disperses Toxin, yet breaks against solid Earth."},
-    "Earth": {"power": "FORTIFY", "mystery": "Hardens your stance like living stone, blunting incoming blows.", "hidden": "Terra & Tide Realm • Grounds Electric & Air, yet erodes to Water."},
-    "Toxin": {"power": "CORRODE", "mystery": "Seeps past armor to weaken the enemy's total volley power.", "hidden": "Abyss Realm • Corrupts Light & Spirit, yet burns away in Fire & Air."},
-    "Dark": {"power": "LIFESTEAL", "mystery": "Drains vitality from defeated foes, healing you upon victory.", "hidden": "Abyss Realm • Opposes Light, yet resonates with Toxin & Chaos."},
-    "Light": {"power": "SANCTIFY", "mystery": "Channels sacred warmth to restore your vitality every volley.", "hidden": "Sanctum Realm • Banishes Dark & Chaos; clashes with all Abyssal elements."},
-    "Chaos": {"power": "VOLATILE", "mystery": "Unleashes raw, untamed surge — massive power with high risk.", "hidden": "Abyss Realm • Shatters Metal & Electric, yet bends to Light & Spirit."},
-    "Spirit": {"power": "PIERCE", "mystery": "Phases through elemental resistances as if armor weren't there.", "hidden": "Sanctum Realm • Unravels Chaos & Metal, yet fades against Dark & Air."},
-    "Metal": {"power": "BASTION", "mystery": "Forges an iron bulwark that turns aside incoming damage.", "hidden": "Sanctum Realm • Crushes Ice & Toxin, yet melts to Fire & conducts Electric."},
+    "Fire": {"power": "IGNITE", "mystery": "Burns hotter with every Fire arrow loosed — unless quenched by Water.", "hidden": "Storm Combo • Melts Ice & Metal, yet bows to Water & Earth."},
+    "Ice": {"power": "CHILL", "mystery": "Freezes the enemy's rhythm, dulling their combo synergy.", "hidden": "Frost & Stone Combo • Shatters Water, yet cracks under Fire & Metal."},
+    "Water": {"power": "FLOW", "mystery": "Douses enemy flame traits and cushions your guard against impact.", "hidden": "Frost & Stone Combo • Extinguishes Fire, yet conducts deadly Electric."},
+    "Electric": {"power": "OVERLOAD", "mystery": "Surges with chain lightning when paired with Air, Water, or Chaos.", "hidden": "Storm Combo • Pierces Water & Metal, yet grounds into Earth."},
+    "Air": {"power": "SWIFTNESS", "mystery": "Accelerates mixed volleys with razor-sharp gale force.", "hidden": "Storm Combo • Disperses Toxin, yet breaks against solid Earth."},
+    "Earth": {"power": "FORTIFY", "mystery": "Hardens your stance like living stone, blunting incoming blows.", "hidden": "Frost & Stone Combo • Grounds Electric & Air, yet erodes to Water."},
+    "Toxin": {"power": "CORRODE", "mystery": "Seeps past armor to weaken the enemy's total volley power.", "hidden": "Shadow Combo • Corrupts Light & Spirit, yet burns away in Fire & Air."},
+    "Dark": {"power": "LIFESTEAL", "mystery": "Drains vitality from defeated foes, healing you upon victory.", "hidden": "Shadow Combo • Opposes Light, yet resonates with Toxin & Chaos."},
+    "Light": {"power": "SANCTIFY", "mystery": "Channels sacred warmth to restore your vitality every volley.", "hidden": "Light & Steel Combo • Banishes Dark & Chaos; clashes with Shadow elements."},
+    "Chaos": {"power": "VOLATILE", "mystery": "Unleashes raw, untamed surge — massive power with high risk.", "hidden": "Shadow Combo • Shatters Metal & Electric, yet bends to Light & Spirit."},
+    "Spirit": {"power": "PIERCE", "mystery": "Phases through elemental resistances as if armor weren't there.", "hidden": "Light & Steel Combo • Unravels Chaos & Metal, yet fades against Dark & Air."},
+    "Metal": {"power": "BASTION", "mystery": "Forges an iron bulwark that turns aside incoming damage.", "hidden": "Light & Steel Combo • Crushes Ice & Toxin, yet melts to Fire & conducts Electric."},
 }
 
 ELEMENT_PASSIVES = {k: f"{v['power']}: {v['mystery']}" for k, v in ELEMENT_POWER_CARDS.items()}
@@ -322,6 +322,6 @@ def features_from_deck(deck):
 
 
 if __name__ == "__main__":
-    p = ["Fire Arrow", "Storm Arrow", "Cyclone Arrow"]
-    a = ["Water Arrow", "Ice Arrow", "Stone Arrow"]
+    p = ["Fire Spark", "Electric Storm", "Air Cyclone"]
+    a = ["Water Wave", "Ice Shard", "Earth Stone"]
     print(resolve_round(p, a, debug=True))

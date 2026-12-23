@@ -85,6 +85,8 @@ def load_samples_from_csv(paths, max_samples=12000):
 
             if len(pool) < 6 or len(pool) > 15 or len(picks) != 3:
                 continue
+            if not all(a in WEAPON_MAP for a in pool) or not all(a in WEAPON_MAP for a in picks):
+                continue
 
             # label must be sorted combo string
             label = "|".join(sorted(picks))

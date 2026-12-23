@@ -225,3 +225,11 @@ Because every row becomes a 49-column vector, the Random Forest learns how your 
 ## 20. Render 512 MB RAM Optimization (`api_server.py`)
 
 - Updated `get_agent(difficulty)` in [`api_server.py`](file:///E:/Archery-Combat-Game-_MAIN/api_server.py#L34-L42) to keep only **1 active `AIAgent`** in memory at a time (evicting the previous bot + calling `gc.collect()` on difficulty switch) so the full Random Forest `.joblib` models run safely inside Render's 512 MB free tier.
+
+---
+
+## 21. Logical `[Element] [Tier]` Arrow Names & 4 Combos (`battle_engine.py` & UI)
+
+- Renamed all 36 arrows to `[Element] [Tier]` (e.g. `Earth Stone`, `Earth Boulder`, `Earth Quake`; `Fire Spark`, `Fire Blaze`, `Fire Inferno`) so every card instantly communicates its Element and Strength Tier.
+- Replaced "Realm" with **Combo** (**Storm**, **Frost & Stone**, **Shadow**, **Light & Steel**) and simplified "Matchup / Trait" to **Element Bonus** and **Special Power**.
+- Retrained all 3 Random Forest models (`Scout Veer`, `Commander Arjun`, `Grandmaster Karna`) on the updated 36 arrow names.
