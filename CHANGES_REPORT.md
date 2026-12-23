@@ -219,3 +219,9 @@ Because every row becomes a 49-column vector, the Random Forest learns how your 
   - **Mobile Arena (`≤ 640px`):** Side-by-side archers on row 1, full-width 3-slot lock-in bar on row 2, stacked Player/AI quivers in a 3-column touch-friendly card grid, and full-width HP bars.
   - **Tablet & Mobile Tabs:** Stacked top-bar controls, 1-column Profile & Rules grids, compact scrollable Arrow list, and responsive Game Over modal.
 - **Jump to code:** [`web/styles.css` (lines 340–410)](file:///E:/Archery-Combat-Game-_MAIN/web/styles.css#L340-L410)
+
+---
+
+## 20. Render 512 MB RAM Optimization (`api_server.py`)
+
+- Updated `get_agent(difficulty)` in [`api_server.py`](file:///E:/Archery-Combat-Game-_MAIN/api_server.py#L34-L42) to keep only **1 active `AIAgent`** in memory at a time (evicting the previous bot + calling `gc.collect()` on difficulty switch) so the full Random Forest `.joblib` models run safely inside Render's 512 MB free tier.

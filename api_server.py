@@ -1,4 +1,5 @@
 """FastAPI backend serving the ML Archery Combat Arena & dark-fantasy Web UI."""
+import gc
 import os
 import random
 import time
@@ -34,13 +35,15 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Lazy cache of AIAgent per difficulty
+# Keep only 1 active AIAgent in RAM at a time so Render's 512 MB free tier stays safe
 _AGENTS: dict[str, AIAgent] = {}
 
 
 def get_agent(difficulty: str) -> AIAgent:
     diff = difficulty.lower() if difficulty.lower() in BOT_PROFILES else "medium"
     if diff not in _AGENTS:
+        _AGENTS.clear()
+        gc.collect()
         _AGENTS[diff] = AIAgent(difficulty=diff)
     return _AGENTS[diff]
 
